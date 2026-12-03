@@ -1,0 +1,39 @@
+{
+  "slug": "content-as-code-studio-infrastructure",
+  "title": "Content-as-Code Infrastructure for Independent Studios",
+  "subtitle": "Why BVILDER LABS starts with schema-validated Git content, optional serverless persistence, and zero premature SaaS bloat.",
+  "type": "Product Discovery",
+  "category": "Software",
+  "publishedAt": "2026-12-03",
+  "readingTimeMinutes": 4,
+  "publicationStatus": "published",
+  "abstract": "Independent studios often over-engineer their own web presence with paid headless CMS plans, unnecessary databases on static pages, and fragile third-party widgets. This note documents the architectural decisions behind the BVILDER LABS platform: Git-backed typed JSON content, an OAuth-protected editorial interface, and a documented migration path when scale justifies a database.",
+  "sections": [
+    {
+      "heading": "Static Where Static Wins",
+      "paragraphs": [
+        "Case studies, research articles, experiments, and build journal milestones change on editorial schedules rather than millisecond user transactions. Serving them from a schema-validated content repository compiled at build time eliminates database cold starts, reduces attack surface, and keeps hosting costs predictable.",
+        "Every record in BVILDER LABS is validated against strict Zod schemas in continuous integration before deployment. Broken links, missing verification fields, or malformed asset paths fail fast before reaching production."
+      ]
+    },
+    {
+      "heading": "Proportionate Persistence and Owner Authentication",
+      "paragraphs": [
+        "Where genuine runtime state is required—such as persisting inbound contact inquiries or managing owner-only editorial updates—the platform isolates those paths behind dedicated server route handlers. Contact persistence integrates cleanly with Neon PostgreSQL when configured, without forcing a database onto public read routes.",
+        "For editorial administration, custom password tables introduce unnecessary credential liability. Authenticating the studio owner via GitHub OAuth with strict login allowlisting and signed HttpOnly cookies delegates identity security to an audited provider while keeping studio operations simple."
+      ]
+    }
+  ],
+  "references": [
+    {
+      "label": "Next.js App Router Architecture",
+      "url": "https://nextjs.org/docs/app",
+      "note": "Official documentation for hybrid static rendering and server route handlers."
+    },
+    {
+      "label": "OWASP Application Security Verification Standard",
+      "url": "https://owasp.org/www-project-application-security-verification-standard/",
+      "note": "Baseline reference for session handling, CSP headers, and input validation."
+    }
+  ]
+}

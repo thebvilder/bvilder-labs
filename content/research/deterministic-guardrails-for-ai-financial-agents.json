@@ -1,0 +1,47 @@
+{
+  "slug": "deterministic-guardrails-for-ai-financial-agents",
+  "title": "Deterministic Risk Cores for AI Financial Agents",
+  "subtitle": "Separating verifiable arithmetic and policy rules from language-model reasoning in operational treasury tools.",
+  "type": "Technical Investigation",
+  "category": "AI",
+  "publishedAt": "2026-12-03",
+  "readingTimeMinutes": 5,
+  "publicationStatus": "published",
+  "abstract": "When language models are given direct responsibility for balance sheet arithmetic or policy evaluation, silent hallucination becomes an operational hazard. This note documents the bounded-AI architecture developed during Treasury Guard: keeping all risk math deterministic and restricting the model to ranking pre-computed findings and routing ambiguous natural-language queries.",
+  "sections": [
+    {
+      "heading": "Why Free-Form LLM Math Fails Financial Decision Support",
+      "paragraphs": [
+        "Operational finance teams do not need eloquent guesses about whether payroll is covered. They need reproducible calculations derived from timestamped balances, explicit valuation sources, and auditable policy thresholds. Asking a language model to sum token balances, apply shock scenarios, and decide whether a threshold was breached conflates presentation with computation.",
+        "In our engineering work on Treasury Guard, we drew a hard architectural boundary: the language model is never allowed to invent numbers, override policy status, or evaluate eligibility rules. Every dollar figure, percentage, and warning severity is computed by a pure deterministic risk module covered by unit tests."
+      ]
+    },
+    {
+      "heading": "Bounded Prompting and Privacy Minimization",
+      "paragraphs": [
+        "Rather than sending raw wallet holdings or account identifiers to an external inference provider, the prioritization adapter receives only a compact, bounded list of deterministic finding codes and severity levels. In Treasury Guard, Groq (GPT-OSS 20B) orders findings and assists with optional unclear-question routing behind a shared daily cap.",
+        "Equally important is graceful degradation. If the inference API hits a rate limit, times out, or is intentionally disabled by the user, the interface immediately falls back to deterministic rule-based ordering and plain-language templates. The product stays functional and honest under failure."
+      ]
+    },
+    {
+      "heading": "Operational Takeaways for Future Studio Products",
+      "paragraphs": [
+        "This pattern generalizes well beyond treasury monitoring. Across applied AI systems in fintech and business operations, the highest-leverage architecture places verifiable domain logic at the center and treats the LLM as a constrained translator at the edge.",
+        "Future BVILDER LABS systems will follow the same contract: deterministic state transitions, explicit provenance labels, bounded external inference budgets, and automated tests covering both AI-assisted and fallback paths."
+      ]
+    }
+  ],
+  "references": [
+    {
+      "label": "Treasury Guard Verification Record",
+      "url": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md",
+      "note": "Primary engineering record documenting deterministic risk tests and bounded Groq prioritization."
+    },
+    {
+      "label": "Treasury Guard Source Repository",
+      "url": "https://github.com/thebvilder/treasury-guard",
+      "note": "Public implementation of src/risk.mjs, src/assistant.mjs, and src/agent.mjs."
+    }
+  ],
+  "relatedProjectSlug": "treasury-guard"
+}

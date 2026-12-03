@@ -1,0 +1,20 @@
+{
+  "slug": "payroll-shock-policy-simulator",
+  "title": "Zero-Network Payroll Shock & Reserve Policy Simulator",
+  "summary": "Client-side deterministic treasury scenario engine that evaluates payroll coverage and proposed expenses locally with zero API calls.",
+  "category": "Fintech",
+  "status": "Shipped Prototype",
+  "publicationStatus": "published",
+  "date": "2026-12-03",
+  "hypothesis": "Prospective users understand treasury risk faster when they can interactively test a proposed expense and three hypothetical market stages directly in the browser without connecting a wallet or waiting on external APIs.",
+  "whatWorks": [
+    "Runs the exact same deterministic risk engine used in backend scans directly in the browser with zero network requests on stage switching.",
+    "Clearly separates healthy, early-warning, and modeled-breach stages with explicit non-forecast disclaimers.",
+    "Allows instant testing of proposed spending ($500 vs $1,500) against a configurable staff-pay reserve floor."
+  ],
+  "honestStatusNote": "Intentionally fictional example data ($26,000 crypto, $10,000 example staff pay). Simulates policy blocking in UI only—never locks funds, touches wallets, or persists approvals.",
+  "technologies": ["JavaScript", "Next.js", "Deterministic Risk Engine"],
+  "demoUrl": "https://treasury-guard-seven.vercel.app/",
+  "repoUrl": "https://github.com/thebvilder/treasury-guard",
+  "relatedProjectSlug": "treasury-guard"
+}

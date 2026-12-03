@@ -1,0 +1,52 @@
+{
+  "slug": "read-only-treasury-intelligence-without-custody",
+  "title": "Read-Only On-Chain Treasury Verification Without Custody",
+  "subtitle": "Designing Solana reserve visibility around mint addresses, frozen-account exclusions, and honest liquidity proxies.",
+  "type": "Research Article",
+  "category": "Fintech",
+  "publishedAt": "2026-12-03",
+  "readingTimeMinutes": 6,
+  "publicationStatus": "published",
+  "abstract": "Most early treasury risk failures stem from visibility gaps rather than execution speed. This article examines how read-only Solana RPC queries paired with contract-address market pricing can surface meaningful payroll and concentration risks without introducing custody, private-key handling, or premature smart-contract complexity.",
+  "sections": [
+    {
+      "heading": "Mint-Address Identity Over Ticker Matching",
+      "paragraphs": [
+        "On permissionless networks, token tickers are non-unique and easily spoofed. Any treasury system that prices assets by symbol risks misvaluing obscure or counterfeit tokens as liquid reserves. Grouping holdings strictly by Solana mint address across both legacy SPL and Token-2022 programs eliminates symbol collisions.",
+        "Equally critical is handling token account state. Frozen token accounts cannot be mobilized to meet near-term obligations, so eligible reserve calculations must inspect account state and exclude frozen balances by default."
+      ]
+    },
+    {
+      "heading": "Missing Prices Must Stay Unknown",
+      "paragraphs": [
+        "A common failure mode in portfolio dashboards is silently coercing unpriced or stale tokens to $0.00—or displaying cached prices without freshness metadata. Either mistake can produce false confidence or false alarms.",
+        "In Treasury Guard's pricing pipeline, assets without fresh CoinGecko mint-address valuations remain explicitly labeled as unpriced rather than hidden inside a clean-looking total. Similarly, on-chain pool reserve checks are clearly presented as screening proxies rather than executable swap quotes."
+      ]
+    },
+    {
+      "heading": "Why Read-Only Ships First",
+      "paragraphs": [
+        "Enforcing on-chain spending locks or automated rebalancing introduces smart-contract risk, custody liability, and multi-party approval governance that require independent security audits. A read-only decision-support layer delivers immediate operational clarity while keeping the attack surface minimal.",
+        "Only after read-only alerts prove genuinely useful to finance operators—and only with separately audited wallet-policy infrastructure—should execution controls be considered."
+      ]
+    }
+  ],
+  "references": [
+    {
+      "label": "Solana JSON-RPC API Documentation",
+      "url": "https://solana.com/docs/rpc",
+      "note": "Reference for getBalance and getTokenAccountsByOwner across SPL and Token-2022 programs."
+    },
+    {
+      "label": "CoinGecko API Documentation",
+      "url": "https://docs.coingecko.com/",
+      "note": "Reference for contract-address token valuations and on-chain top-pool screening."
+    },
+    {
+      "label": "Treasury Guard Submission Specification",
+      "url": "https://github.com/thebvilder/treasury-guard/blob/main/SUBMISSION.md",
+      "note": "Documented boundaries between simulated scenarios and live read-only wallet scans."
+    }
+  ],
+  "relatedProjectSlug": "treasury-guard"
+}

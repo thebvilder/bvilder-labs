@@ -1,0 +1,56 @@
+[
+  {
+    "id": "2026-12-03-studio-infrastructure-v1",
+    "date": "2026-12-03",
+    "title": "BVILDER LABS Studio Infrastructure v1.0",
+    "type": "Infrastructure",
+    "publicationStatus": "published",
+    "summary": "Built the permanent BVILDER LABS studio web platform to replace the gated ChatGPT prototype with an independent, maintainable Next.js and TypeScript architecture.",
+    "highlights": [
+      "Established editorial dark charcoal and warm ivory design system with WCAG 2.2 AA contrast and reduced-motion support.",
+      "Implemented searchable/filterable projects catalog, full Treasury Guard case study with genuine repository captures, Research, Experiments, Build Journal, About, and secured Contact flow.",
+      "Added owner-only GitHub OAuth Studio CMS, strict CSP/security headers, automated test suite, CI workflows, and full operational documentation."
+    ],
+    "links": [
+      { "label": "Explore Projects", "url": "/projects" },
+      { "label": "Treasury Guard Case Study", "url": "/projects/treasury-guard" }
+    ]
+  },
+  {
+    "id": "2026-12-03-treasury-guard-hackathon-submission",
+    "date": "2026-12-03",
+    "title": "Treasury Guard Submitted to Solana Long Tail Hackathon",
+    "type": "Hackathon Submission",
+    "publicationStatus": "published",
+    "summary": "Submitted Treasury Guard (AI Agents track) with live Vercel deployment, public GitHub repository, 48 passing automated tests, verification record, and product demo video.",
+    "highlights": [
+      "Verified live read-only Solana RPC and CoinGecko mint-address pricing scan against a synthetic public test address.",
+      "Verified Groq alert prioritization, Neon PostgreSQL persistence, HTTP 401 access controls, and manual plus scheduled GitHub Actions workflow runs.",
+      "Shipped plain-language dashboard with zero-network simulated demo stages and explicit non-custodial boundaries."
+    ],
+    "links": [
+      { "label": "Live App", "url": "https://treasury-guard-seven.vercel.app/" },
+      { "label": "GitHub Repository", "url": "https://github.com/thebvilder/treasury-guard" },
+      { "label": "Demo Video", "url": "https://youtu.be/lFfrLugjUB8" },
+      { "label": "Launch Post on X", "url": "https://x.com/notabeinstein/status/2128573613330559140" },
+      { "label": "Verification Evidence", "url": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md" }
+    ]
+  },
+  {
+    "id": "2026-12-02-treasury-guard-initial-build",
+    "date": "2026-12-02",
+    "title": "Treasury Guard Core Risk Engine & Read-Only Adapters",
+    "type": "Development Update",
+    "publicationStatus": "published",
+    "summary": "Completed the initial deterministic payroll coverage engine, read-only Solana RPC adapter, CoinGecko Analyst/Onchain integration, and Neon PostgreSQL schema.",
+    "highlights": [
+      "Implemented native SOL, SPL, and Token-2022 balance grouping by mint address with automatic frozen-token exclusion.",
+      "Established 28 initial automated unit and integration tests covering risk math, liquidity proxy checks, and bounded AI fallback behavior.",
+      "Verified live CoinGecko mint pricing for USDC and Onchain pool-reserve screening."
+    ],
+    "links": [
+      { "label": "Case Study", "url": "/projects/treasury-guard" },
+      { "label": "Source Code", "url": "https://github.com/thebvilder/treasury-guard" }
+    ]
+  }
+]

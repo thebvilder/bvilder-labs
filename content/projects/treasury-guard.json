@@ -1,0 +1,183 @@
+{
+  "slug": "treasury-guard",
+  "name": "Treasury Guard",
+  "tagline": "Know before payday.",
+  "summary": "Treasury Guard helps businesses understand whether their crypto reserves can cover payroll, identify potential shortfalls, simulate spending decisions, and understand risks in plain language.",
+  "categories": ["AI", "Fintech", "Software"],
+  "status": "Shipped",
+  "statusDetail": "Shipped hackathon preview",
+  "publicationStatus": "published",
+  "featured": true,
+  "releaseDate": "2026-12-03",
+  "competition": {
+    "name": "Solana Long Tail Hackathon",
+    "track": "AI Agents",
+    "submissionDate": "2026-12-03"
+  },
+  "links": {
+    "liveApp": "https://treasury-guard-seven.vercel.app/",
+    "github": "https://github.com/thebvilder/treasury-guard",
+    "demoVideo": "https://youtu.be/lFfrLugjUB8",
+    "youtubeEmbedId": "lFfrLugjUB8",
+    "announcement": "https://x.com/notabeinstein/status/2128573613330559140",
+    "verificationDoc": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
+  },
+  "problem": "Businesses and small teams holding operating reserves on Solana often look funded on a standard balance screen while remaining exposed to price drops, token concentration, stale valuations, or proposed expenses before payroll is due. Standard wallet dashboards display token totals, but they rarely translate those balances into a clear, policy-backed early warning against upcoming obligations.",
+  "targetUsers": [
+    "Founders and finance leads at Solana-native startups holding operating reserves in digital assets",
+    "DAO treasury operators tracking payroll coverage against configurable reserve minimums",
+    "Teams seeking read-only risk intelligence without granting signing authority or custody"
+  ],
+  "solution": [
+    "Read-only Solana RPC balance scanning across native SOL, SPL, and Token-2022 accounts grouped by mint address, automatically excluding frozen token amounts from eligible reserves.",
+    "Timestamped valuation and pool-reserve screening via the CoinGecko Analyst and Onchain APIs, keeping unknown or stale token prices explicitly unpriced rather than silently zeroed.",
+    "Deterministic risk engine evaluating payroll coverage, concentration limits, hypothetical price-drop stress scenarios, and proposed spending decisions against a minimum reserve policy.",
+    "Bounded AI prioritization and plain-language explanation powered by Groq (GPT-OSS 20B) over deterministic findings, with zero wallet addresses or secrets sent in prompts and deterministic rule-based fallbacks when AI is disabled or unavailable.",
+    "Protected recurring monitoring via an authenticated Next.js endpoint backed by Neon PostgreSQL and triggered by GitHub Actions, recording deduplicated alert state transitions over time."
+  ],
+  "simulationBoundaryNotice": "The public web interface runs an explicitly labeled fictional business scenario ($26,000 total example crypto, $11,000 designated for $10,000 staff pay) calculated locally in the browser with zero external API calls. Verified live Solana RPC and CoinGecko wallet scanning is separated behind a private single-operator preview access code. Simulated spending checks and hypothetical price drops are planning illustrations, not market forecasts or wallet locks.",
+  "screenshots": [
+    {
+      "id": "healthy-reserves",
+      "src": "/images/projects/treasury-guard/01-healthy.jpg",
+      "alt": "Treasury Guard simulated demo showing healthy reserves with 110.0% staff pay coverage, zero open warnings, and the policy spending simulator.",
+      "stageLabel": "01 / Healthy Reserves",
+      "caption": "Actual capture of the deployed public simulated demo (DEMO MODE): $11,000 designated for $10,000 example staff pay (110.0% coverage) with the policy simulator showing why a proposed $1,500 expense would breach the $10,000 reserve minimum.",
+      "dataMode": "simulated-demo",
+      "width": 1120,
+      "height": 2349
+    },
+    {
+      "id": "early-warning",
+      "src": "/images/projects/treasury-guard/02-early-warning.jpg",
+      "alt": "Treasury Guard simulated demo showing early warning state where current staff pay is 110.0% covered today but drops to 93.5% under a hypothetical price decline.",
+      "stageLabel": "02 / Early Warning",
+      "caption": "Actual capture of the deployed public simulated demo (DEMO MODE): payroll remains covered today (110.0%), while a hypothetical price drop reveals a potential shortfall (93.5%) and triggers an early warning before breach.",
+      "dataMode": "simulated-demo",
+      "width": 1120,
+      "height": 2363
+    },
+    {
+      "id": "policy-breach",
+      "src": "/images/projects/treasury-guard/03-policy-breach.jpg",
+      "alt": "Treasury Guard simulated demo showing critical policy breach state with 91.3% staff pay coverage, $870 shortfall, and two prioritized alerts.",
+      "stageLabel": "03 / Modeled Breach",
+      "caption": "Actual capture of the deployed public simulated demo (DEMO MODE): after a modeled asset decline, staff pay coverage falls to 91.3% ($870 shortfall), surfacing both payroll coverage and asset concentration alerts in the timeline.",
+      "dataMode": "simulated-demo",
+      "width": 1120,
+      "height": 2420
+    }
+  ],
+  "architecture": {
+    "overview": "Treasury Guard separates deterministic financial calculations from language-model reasoning and isolates public simulated exploration from authenticated live wallet monitoring.",
+    "layers": [
+      {
+        "layer": "1. Read-Only Data Acquisition",
+        "components": ["Solana RPC (getBalance, getTokenAccountsByOwner)", "CoinGecko Analyst API (mint-address pricing)", "CoinGecko Onchain API (top pool reserve screening)"],
+        "boundaryNote": "Strict read-only access: no private keys, transaction signing, approvals, or fund custody. Frozen tokens are excluded; stale or missing prices remain explicitly unknown."
+      },
+      {
+        "layer": "2. Deterministic Risk & Policy Engine",
+        "components": ["Payroll coverage calculator", "Concentration & liquidity proxy checks", "Hypothetical price-shock & spend simulator", "Alert state transition deduplicator"],
+        "boundaryNote": "Runs identically on server and client. All numeric outcomes and policy thresholds are computed deterministically without LLM math."
+      },
+      {
+        "layer": "3. Bounded AI Reasoning Layer",
+        "components": ["Groq API (GPT-OSS 20B)", "Global daily cap counter in Neon", "Deterministic rule-based fallback"],
+        "boundaryNote": "Receives only bounded finding descriptors or opt-in question text—never wallet addresses, private credentials, or signing authority."
+      },
+      {
+        "layer": "4. Persistence, Scheduling & Delivery",
+        "components": ["Next.js App Router on Vercel", "Neon PostgreSQL (scans, alerts, policies)", "GitHub Actions authenticated /api/tick scheduler"],
+        "boundaryNote": "Live scan and monitor routes enforce token authentication (verified HTTP 401 when unauthenticated). GitHub Actions scheduling is best-effort."
+      }
+    ]
+  },
+  "technologies": [
+    { "name": "Solana RPC", "role": "Read-only native SOL, SPL, and Token-2022 balance inspection by mint address" },
+    { "name": "CoinGecko API", "role": "Timestamped token valuations by Solana mint address and pool-reserve exposure screening" },
+    { "name": "Groq AI", "role": "Bounded alert prioritization and optional unclear-question routing using GPT-OSS 20B" },
+    { "name": "Neon PostgreSQL", "role": "Serverless PostgreSQL storage for live scans, deduplicated alert timelines, and daily AI caps" },
+    { "name": "Next.js", "role": "App Router web application and authenticated server-side API route handlers" },
+    { "name": "GitHub Actions", "role": "Scheduled workflow invoking the authenticated /api/tick monitoring endpoint" },
+    { "name": "Vercel", "role": "Hosted preview deployment and server-side environment secret management" }
+  ],
+  "timeline": [
+    {
+      "date": "2026-12-02",
+      "milestone": "Core risk engine, read-only adapters, and initial verification",
+      "details": "Implemented deterministic payroll and concentration rules, read-only Solana RPC and CoinGecko mint-address pricing adapters, Neon PostgreSQL schema, Groq prioritization with rule-based fallback, and 28 passing automated tests."
+    },
+    {
+      "date": "2026-12-03",
+      "milestone": "Hosted preview, dashboard simplification, and 48 automated tests",
+      "details": "Deployed Next.js application to Vercel, verified authenticated live Solana/CoinGecko scan and HTTP 401 access controls, verified manual GitHub Actions Run #1 and clock-triggered Runs #3 and #4, expanded automated coverage to 48 passing tests, and shipped the plain-language dashboard and assistant."
+    },
+    {
+      "date": "2026-12-03",
+      "milestone": "Solana Long Tail Hackathon submission (AI Agents track)",
+      "details": "Published public source repository, verification log, live preview, recorded product demo video, and public launch announcement."
+    }
+  ],
+  "verification": {
+    "summary": "Verified across local automated tests, production Next.js builds, browser scenario checks, hosted read-only live scans against a synthetic wallet address, access-control checks, Neon persistence round-trips, and GitHub Actions workflow runs.",
+    "items": [
+      {
+        "boundary": "Automated Test Suite",
+        "evidence": "28/28 tests passed at initial release; expanded to 48/48 passing local automated tests across risk, reserves, assistant, budget, CoinGecko, Solana, and hosted route modules.",
+        "status": "verified",
+        "evidenceUrl": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
+      },
+      {
+        "boundary": "Public UI & Local Demo Engine",
+        "evidence": "Browser-verified healthy reserves, early warning, and modeled breach stages on https://treasury-guard-seven.vercel.app/ with zero demo API requests on initial load or scenario switching.",
+        "status": "verified",
+        "evidenceUrl": "https://treasury-guard-seven.vercel.app/"
+      },
+      {
+        "boundary": "Read-Only Solana RPC & CoinGecko Live Scan",
+        "evidence": "Hosted read-only live scan returned on-chain holdings and fresh SOL/USDC mint-address valuations for a synthetic public test address.",
+        "status": "verified",
+        "evidenceUrl": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
+      },
+      {
+        "boundary": "Groq Prioritization & Access Controls",
+        "evidence": "Hosted alert prioritization returned the Groq model source while unauthenticated requests to the monitor endpoint returned HTTP 401.",
+        "status": "verified",
+        "evidenceUrl": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
+      },
+      {
+        "boundary": "Neon Persistence & GitHub Actions Scheduler",
+        "evidence": "Manual Run #1 persisted a synthetic scan and AI-prioritized alert to Neon; clock-triggered Runs #3 and #4 completed the scheduled HTTP request (active-wallet processing counts in scheduled runs were not separately audited after disabling the synthetic test monitor).",
+        "status": "partial",
+        "evidenceUrl": "https://github.com/thebvilder/treasury-guard/actions/runs/47015242501"
+      },
+      {
+        "boundary": "Multi-Tenant Isolation & Production Security Review",
+        "evidence": "Pending independent tenant authentication, PostgreSQL RLS policies, external notification delivery, and third-party security review before customer use.",
+        "status": "pending"
+      }
+    ]
+  },
+  "limitations": [
+    "Single-operator hackathon preview only; not multi-tenant production financial software.",
+    "Public dashboard scenarios use intentionally fictional balances and hypothetical price drops calculated locally in the browser.",
+    "Pool-reserve exposure from CoinGecko Onchain is a screening proxy, not an executable swap quote or guaranteed liquidity.",
+    "GitHub Actions 5-minute monitoring is best-effort and subject to platform scheduling delays rather than a strict SLA.",
+    "Independent tenant authentication, PostgreSQL Row-Level Security (RLS), and external alert delivery (Slack, email, webhooks) are not yet implemented."
+  ],
+  "nonClaims": [
+    "Does not lock funds, restrict wallets, or enforce spending limits on-chain.",
+    "Does not execute transactions, sign payloads, hold private keys, or take custody of assets.",
+    "Does not provide financial advice, market price predictions, or guaranteed financial protection.",
+    "Does not currently have paying customers or commercial revenue.",
+    "Has not claimed a hackathon award or win."
+  ],
+  "futurePlans": [
+    "Conduct structured discovery interviews and consented read-only pilots with Solana startup and DAO finance operators.",
+    "Implement multi-tenant identity, PostgreSQL Row-Level Security (RLS), role-based review workflows, and audit-grade exports.",
+    "Add verified external notification delivery (email, Slack, and signed webhooks) with rate-limited alert policies.",
+    "Evaluate commercial market-data licensing and freshness monitoring following the hackathon API window.",
+    "Explore separately audited wallet-policy or multisig approval integrations only after independent security review."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "slug": "bounded-llm-finding-ranker",
+  "title": "Bounded LLM Finding Prioritizer with Rule-Based Fallback",
+  "summary": "An inference boundary pattern using Groq GPT-OSS 20B to rank pre-computed risk findings while keeping arithmetic deterministic and secrets out of prompts.",
+  "category": "AI",
+  "status": "Shipped Prototype",
+  "publicationStatus": "published",
+  "date": "2026-12-03",
+  "hypothesis": "Restricting an LLM strictly to ordering deterministic risk findings and routing ambiguous questions preserves plain-language usability while preventing numeric hallucination.",
+  "whatWorks": [
+    "Zero wallet addresses, API keys, or private holdings enter the model prompt.",
+    "Shared Neon daily cap bounds external model usage in public preview mode.",
+    "Automatic deterministic rule-based fallback keeps explanations visible if the model is disabled or rate-limited."
+  ],
+  "honestStatusNote": "Verified on Groq GPT-OSS 20B in single-operator preview. Multi-tenant per-organization quotas and evaluation telemetry remain future work.",
+  "technologies": ["Groq AI", "Node.js", "Neon PostgreSQL"],
+  "repoUrl": "https://github.com/thebvilder/treasury-guard",
+  "relatedProjectSlug": "treasury-guard"
+}
