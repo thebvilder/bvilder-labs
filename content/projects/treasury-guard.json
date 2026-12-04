@@ -4,6 +4,7 @@
   "tagline": "Know before payday.",
   "summary": "Treasury Guard helps businesses understand whether their crypto reserves can cover payroll, identify potential shortfalls, simulate spending decisions, and understand risks in plain language.",
   "categories": ["AI", "Fintech", "Software"],
+  "classification": "Hackathon Project",
   "status": "Shipped",
   "statusDetail": "Shipped hackathon preview",
   "publicationStatus": "published",
@@ -11,8 +12,10 @@
   "releaseDate": "2026-12-03",
   "competition": {
     "name": "Solana Long Tail Hackathon",
+    "organizer": "CoinGecko API & Superteam",
     "track": "AI Agents",
-    "submissionDate": "2026-12-03"
+    "submissionDate": "2026-12-03",
+    "resultStatus": "Officially submitted; competition results pending"
   },
   "links": {
     "liveApp": "https://treasury-guard-seven.vercel.app/",
@@ -102,6 +105,52 @@
     { "name": "GitHub Actions", "role": "Scheduled workflow invoking the authenticated /api/tick monitoring endpoint" },
     { "name": "Vercel", "role": "Hosted preview deployment and server-side environment secret management" }
   ],
+  "engineeringDecisions": [
+    {
+      "decision": "Keep all treasury arithmetic deterministic and isolate Groq AI strictly to finding prioritization and opt-in query routing",
+      "rationale": "Prevents LLM numeric hallucination in payroll coverage and ensures the dashboard remains fully functional via rule-based fallbacks when AI is disabled or rate-limited."
+    },
+    {
+      "decision": "Group Solana token holdings strictly by mint address and exclude frozen accounts",
+      "rationale": "Eliminates spoofed ticker collisions across SPL and Token-2022 assets and prevents frozen tokens from inflating eligible payroll reserves."
+    },
+    {
+      "decision": "Compute the public three-stage demo locally in the browser using the shared risk engine",
+      "rationale": "Delivers instant zero-network interaction for visitors while protecting paid CoinGecko and Groq quotas behind explicit access controls and a daily Neon cap."
+    },
+    {
+      "decision": "Use authenticated GitHub Actions ticks instead of Vercel Hobby daily cron",
+      "rationale": "Supports five-minute monitoring intervals during hackathon verification while failing closed until explicitly enabled."
+    }
+  ],
+  "challengesAndLessons": [
+    "Balancing plain-language business clarity ('Can you pay your team?') with strict financial disclaimers required rewriting dashboard labels so simulated policy checks are never mistaken for on-chain wallet locks.",
+    "Distinguishing observed on-chain pool reserve depth from executable liquidity proved critical—pool data is useful for screening risk but must never be framed as a guaranteed swap quote.",
+    "Separating single-operator preview evidence from multi-tenant production readiness early prevented premature commercial claims."
+  ],
+  "outcomesAndMetrics": [
+    {
+      "label": "Automated Verification",
+      "value": "48 / 48",
+      "note": "Local automated tests passing on latest source (expanded from 28/28 initial release)."
+    },
+    {
+      "label": "Custody Surface",
+      "value": "0 Keys",
+      "note": "Strictly read-only Solana RPC; no signing, approvals, or transaction execution."
+    },
+    {
+      "label": "Demo Network Overhead",
+      "value": "0 API Calls",
+      "note": "Initial public scenario render and 3-stage switching run locally via the shared risk engine."
+    },
+    {
+      "label": "Competition Status",
+      "value": "Submitted",
+      "note": "Officially received for Solana Long Tail Hackathon (Dec 3, 2026); results pending."
+    }
+  ],
+  "distributionStrategy": "Validate operational demand through 10 structured interviews and 3 consented read-only pilots with Solana startup and DAO finance leads before introducing commercial pricing or multi-tenant infrastructure.",
   "timeline": [
     {
       "date": "2026-12-02",
@@ -116,7 +165,7 @@
     {
       "date": "2026-12-03",
       "milestone": "Solana Long Tail Hackathon submission (AI Agents track)",
-      "details": "Published public source repository, verification log, live preview, recorded product demo video, and public launch announcement."
+      "details": "Published public source repository, verification log, live preview, recorded product demo video, and public launch announcement. Results pending."
     }
   ],
   "verification": {
@@ -160,7 +209,7 @@
     ]
   },
   "limitations": [
-    "Single-operator hackathon preview only; not multi-tenant production financial software.",
+    "Single-operator hackathon preview only; not an audited production financial service.",
     "Public dashboard scenarios use intentionally fictional balances and hypothetical price drops calculated locally in the browser.",
     "Pool-reserve exposure from CoinGecko Onchain is a screening proxy, not an executable swap quote or guaranteed liquidity.",
     "GitHub Actions 5-minute monitoring is best-effort and subject to platform scheduling delays rather than a strict SLA.",
@@ -171,7 +220,7 @@
     "Does not execute transactions, sign payloads, hold private keys, or take custody of assets.",
     "Does not provide financial advice, market price predictions, or guaranteed financial protection.",
     "Does not currently have paying customers or commercial revenue.",
-    "Has not claimed a hackathon award or win."
+    "Competition results are pending — Treasury Guard is not described as a prize-winning product."
   ],
   "futurePlans": [
     "Conduct structured discovery interviews and consented read-only pilots with Solana startup and DAO finance operators.",

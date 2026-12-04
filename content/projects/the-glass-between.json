@@ -1,0 +1,137 @@
+{
+  "slug": "the-glass-between",
+  "name": "THE GLASS BETWEEN",
+  "tagline": "Cinematic financial clarity for independent creatives.",
+  "summary": "An original cinematic animated explainer in production for the Raenest Global Bounty, illustrating how international financial and stablecoin tools help an independent creative manage everyday obligations.",
+  "categories": ["Creative Technology", "Fintech", "AI"],
+  "classification": "In Development",
+  "status": "In Development",
+  "statusDetail": "In production · Raenest Global Bounty",
+  "publicationStatus": "published",
+  "featured": false,
+  "releaseDate": "2026-12-04",
+  "competition": {
+    "name": "Raenest Global Bounty",
+    "track": "Cinematic Animated Explainer & Financial Product Education",
+    "resultStatus": "Active production — not yet completed or submitted"
+  },
+  "links": {},
+  "problem": "Cross-border financial and stablecoin features are often explained through dry feature checklists or jargon-heavy walkthroughs that fail to connect with independent creatives trying to receive international payments, handle currency friction, and meet everyday financial obligations.",
+  "targetUsers": [
+    "Independent creatives, designers, developers, and freelancers billing international clients",
+    "Global fintech product teams seeking narrative-driven customer education and acquisition",
+    "Audiences evaluating cross-border accounts and stablecoin settlement in everyday workflows"
+  ],
+  "solution": [
+    "Original cinematic narrative ('THE GLASS BETWEEN') framing cross-border payment friction as a tangible visual metaphor that resolves into practical financial control.",
+    "AI-assisted animation and visual production pipeline combined with human creative direction, pacing, and sound design for crisp editorial quality.",
+    "Accurate, plain-language education around Raenest's international financial and stablecoin capabilities tied directly to realistic everyday obligations.",
+    "Structured digital distribution and customer acquisition framing designed for organic social discovery across X, YouTube, and LinkedIn."
+  ],
+  "simulationBoundaryNotice": "ACTIVE PRODUCTION NOTICE: THE GLASS BETWEEN is currently in production for the Raenest Global Bounty. It has NOT been completed, published, or submitted yet. Public media assets, final video links, and submission verification will only be added after independent completion review.",
+  "screenshots": [],
+  "architecture": {
+    "overview": "A disciplined four-stage creative engineering and distribution pipeline designed to turn financial product mechanics into an engaging, accurate animated film.",
+    "layers": [
+      {
+        "layer": "1. Narrative & Product Accuracy",
+        "components": ["Financial workflow scripting", "Raenest international & stablecoin feature mapping", "Storyboarding & pacing architecture"],
+        "boundaryNote": "All product descriptions stay grounded in verified publicly documented capabilities without unsupported financial promises."
+      },
+      {
+        "layer": "2. Creative Direction & Visual Production",
+        "components": ["Visual worldbuilding & lighting design", "AI-assisted frame and motion synthesis", "Continuity & editorial compositing"],
+        "boundaryNote": "Original visual identity and storytelling—no copied films, stock templates, or unverified third-party claims."
+      },
+      {
+        "layer": "3. Audio & Rhythm Mastering",
+        "components": ["Narration clarity & pacing", "Original atmospheric sound design", "Mobile-first subtitle legibility"],
+        "boundaryNote": "Designed to hold attention on both muted mobile feeds and full-audio desktop playback."
+      },
+      {
+        "layer": "4. Distribution & Acquisition Strategy",
+        "components": ["Multi-platform cutdowns (X, YouTube, LinkedIn)", "Clear call-to-action sequencing", "Post-release engagement review"],
+        "boundaryNote": "Distribution metrics will only be published after actual release and independent observation."
+      }
+    ]
+  },
+  "technologies": [
+    { "name": "Creative Direction", "role": "Original narrative architecture, visual pacing, and editorial framing" },
+    { "name": "AI-Assisted Production", "role": "Controlled visual synthesis and rapid scene iteration under human direction" },
+    { "name": "Animation & Compositing", "role": "Sequence timing, visual continuity, and typographic polish" },
+    { "name": "Financial Product Education", "role": "Translating international payments and stablecoin flows into everyday clarity" },
+    { "name": "Distribution Strategy", "role": "Platform-native rollout and customer acquisition messaging" }
+  ],
+  "engineeringDecisions": [
+    {
+      "decision": "Anchor the explainer around an independent creative's concrete monthly obligations rather than abstract fintech slogans",
+      "rationale": "Relatable operational stakes communicate product value faster and support genuine customer acquisition."
+    },
+    {
+      "decision": "Publish transparent in-production status rather than teasing unverified visuals or premature completion claims",
+      "rationale": "Aligns with BVILDER LABS' core principle: evidence over claims."
+    }
+  ],
+  "challengesAndLessons": [
+    "Maintaining visual and emotional continuity across AI-assisted animation frames requires disciplined art direction, restrained color palettes, and tight storyboard constraints."
+  ],
+  "outcomesAndMetrics": [
+    {
+      "label": "Current Phase",
+      "value": "In Production",
+      "note": "Active creative and animation build; not yet completed or submitted."
+    },
+    {
+      "label": "Verification Gate",
+      "value": "Pending",
+      "note": "Final film render, accuracy review, and submission receipt required before marking Shipped."
+    }
+  ],
+  "distributionStrategy": "Release as a cohesive flagship animated explainer accompanied by platform-native social clips and a technical production breakdown demonstrating BVILDER LABS' creative technology capabilities.",
+  "timeline": [
+    {
+      "date": "2026-12-03",
+      "milestone": "Sprint allocation & narrative concepting",
+      "details": "Defined concept, financial education scope, and visual direction for THE GLASS BETWEEN under BVILDER LABS' December 2026 30-day execution sprint."
+    },
+    {
+      "date": "2026-12-04",
+      "milestone": "Active animation & visual production",
+      "details": "In active production covering storyboard execution, AI-assisted visual generation, and audio/editorial assembly. Completion and submission remain pending."
+    }
+  ],
+  "verification": {
+    "summary": "This project is actively in production. No completion or submission milestones are claimed until the final deliverable is rendered, reviewed, and publicly verified.",
+    "items": [
+      {
+        "boundary": "Concept & Creative Scope",
+        "evidence": "Project brief, financial education angle, and production pipeline established.",
+        "status": "verified"
+      },
+      {
+        "boundary": "Final Film Production & QA",
+        "evidence": "In progress; visual continuity, narration, and product accuracy review pending.",
+        "status": "pending"
+      },
+      {
+        "boundary": "Raenest Global Bounty Submission",
+        "evidence": "Not yet submitted; will update only after independent confirmation.",
+        "status": "pending"
+      }
+    ]
+  },
+  "limitations": [
+    "Currently in active production—final video, screenshots, and public submission link are not yet available.",
+    "Independent creative submission; not an official endorsement or commercial partnership announcement."
+  ],
+  "nonClaims": [
+    "Not yet completed or submitted to the Raenest Global Bounty.",
+    "Does not claim an official partnership, sponsorship, or bounty award.",
+    "Does not publish projected or fabricated view counts or conversion metrics."
+  ],
+  "futurePlans": [
+    "Complete final cinematic animation assembly, sound mastering, and product accuracy review.",
+    "Publish verified final film, production breakdown, and public submission links upon completion.",
+    "Document distribution learnings and repeatable creative-production workflows for future studio launches."
+  ]
+}

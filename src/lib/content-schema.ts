@@ -3,6 +3,7 @@ import { z } from "zod";
 export const PROJECT_CATEGORIES = [
   "AI",
   "Fintech",
+  "Cybersecurity",
   "Software",
   "Research",
   "Creative Technology",
@@ -13,6 +14,15 @@ export const PROJECT_STATUSES = [
   "In Development",
   "Shipped",
   "Archived",
+] as const;
+
+export const PROJECT_CLASSIFICATIONS = [
+  "Live Product",
+  "In Development",
+  "Research",
+  "Experiment",
+  "Hackathon Project",
+  "Open-Source",
 ] as const;
 
 export const PUBLICATION_STATUSES = ["draft", "published"] as const;
@@ -65,14 +75,26 @@ export const verificationItemSchema = z.object({
   evidenceUrl: safeUrlSchema.optional(),
 });
 
+export const engineeringDecisionSchema = z.object({
+  decision: z.string().min(5),
+  rationale: z.string().min(10),
+});
+
+export const outcomeMetricSchema = z.object({
+  label: z.string().min(2),
+  value: z.string().min(1),
+  note: z.string().min(5),
+});
+
 export const projectSchema = z.object({
   slug: z
     .string()
     .regex(/^[a-z0-9-]+$/, "Slug must contain lowercase letters, numbers, and hyphens"),
   name: z.string().min(2).max(120),
   tagline: z.string().min(4).max(160),
-  summary: z.string().min(20).max(400),
+  summary: z.string().min(20).max(420),
   categories: z.array(z.enum(PROJECT_CATEGORIES)).min(1),
+  classification: z.enum(PROJECT_CLASSIFICATIONS).optional(),
   status: z.enum(PROJECT_STATUSES),
   statusDetail: z.string().min(3).max(120),
   publicationStatus: z.enum(PUBLICATION_STATUSES),
@@ -81,8 +103,10 @@ export const projectSchema = z.object({
   competition: z
     .object({
       name: z.string().min(2),
+      organizer: z.string().min(2).optional(),
       track: z.string().min(2),
-      submissionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      submissionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      resultStatus: z.string().min(3).optional(),
     })
     .optional(),
   links: z.object({
@@ -113,6 +137,10 @@ export const projectSchema = z.object({
       })
     )
     .min(1),
+  engineeringDecisions: z.array(engineeringDecisionSchema).optional(),
+  challengesAndLessons: z.array(z.string().min(10)).optional(),
+  outcomesAndMetrics: z.array(outcomeMetricSchema).optional(),
+  distributionStrategy: z.string().min(15).optional(),
   timeline: z.array(timelineItemSchema).min(1),
   verification: z.object({
     summary: z.string().min(15),
