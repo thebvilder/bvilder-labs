@@ -6,10 +6,11 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
+  Compass,
   ExternalLink,
-  Layers,
   ShieldAlert,
 } from "lucide-react";
+import { InteractiveArchitecture } from "@/components/interactive-architecture";
 import { ScreenshotShowcase } from "@/components/screenshot-showcase";
 import { StatusBadge } from "@/components/status-badge";
 import { getAllProjects, getProjectBySlug } from "@/lib/content";
@@ -67,13 +68,10 @@ export default async function ProjectCaseStudyPage({
   const siteUrl = getSiteUrl();
   const softwareJsonLd = {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
+    "@type": "CreativeWork",
     name: project.name,
     description: project.summary,
-    applicationCategory: "FinanceApplication",
-    operatingSystem: "Web",
     url: project.links.liveApp ?? `${siteUrl}/projects/${project.slug}`,
-    codeRepository: project.links.github,
     datePublished: project.releaseDate,
     creator: {
       "@type": "Organization",
@@ -101,6 +99,11 @@ export default async function ProjectCaseStudyPage({
       <header className="mt-8 border-b border-[var(--color-rule)] pb-12">
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge status={project.status} label={project.statusDetail} />
+          {project.classification ? (
+            <span className="border border-[color:rgba(212,163,106,0.3)] px-2.5 py-1 font-mono text-[11px] text-[var(--color-brass)] uppercase">
+              {project.classification}
+            </span>
+          ) : null}
           {project.categories.map((cat) => (
             <span
               key={cat}
@@ -125,21 +128,26 @@ export default async function ProjectCaseStudyPage({
         <dl className="mt-8 grid gap-px border border-[var(--color-rule)] bg-[var(--color-rule)] sm:grid-cols-2 lg:grid-cols-4">
           <div className="bg-[var(--color-surface)] p-4">
             <dt className="font-mono text-[10px] tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
-              Release / Submission
+              Milestone Date
             </dt>
             <dd className="mt-1.5 font-mono text-sm text-[var(--color-ivory)] tabular-nums-clean">
-              December 3, 2026
+              {project.releaseDate}
             </dd>
           </div>
           {project.competition ? (
             <>
               <div className="bg-[var(--color-surface)] p-4">
                 <dt className="font-mono text-[10px] tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
-                  Competition
+                  Program / Competition
                 </dt>
                 <dd className="mt-1.5 text-sm text-[var(--color-ivory)]">
                   {project.competition.name}
                 </dd>
+                {project.competition.organizer ? (
+                  <dd className="mt-0.5 text-xs text-[var(--color-ivory-subtle)]">
+                    {project.competition.organizer}
+                  </dd>
+                ) : null}
               </div>
               <div className="bg-[var(--color-surface)] p-4">
                 <dt className="font-mono text-[10px] tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
@@ -153,10 +161,10 @@ export default async function ProjectCaseStudyPage({
           ) : null}
           <div className="bg-[var(--color-surface)] p-4">
             <dt className="font-mono text-[10px] tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
-              Custody Posture
+              Status Record
             </dt>
-            <dd className="mt-1.5 text-sm text-[var(--color-sage)]">
-              Read-only · Zero signing
+            <dd className="mt-1.5 text-sm text-[var(--color-ivory)]">
+              {project.competition?.resultStatus ?? project.statusDetail}
             </dd>
           </div>
         </dl>
@@ -210,9 +218,9 @@ export default async function ProjectCaseStudyPage({
         </div>
       </header>
 
-      {/* SIMULATION VS LIVE MONITORING NOTICE */}
+      {/* BOUNDARY / PRODUCTION NOTICE */}
       <section
-        aria-label="Simulation and live monitoring boundary"
+        aria-label="Scope and verification boundary notice"
         className="mt-10 border border-[color:rgba(217,155,82,0.35)] bg-[color:rgba(217,155,82,0.06)] p-6"
       >
         <div className="flex items-start gap-3.5">
@@ -222,7 +230,7 @@ export default async function ProjectCaseStudyPage({
           />
           <div>
             <h2 className="font-mono text-xs tracking-[0.16em] text-[var(--color-amber)] uppercase">
-              Fictional Demo Scenarios vs. Verified Live Monitoring
+              Verified Scope &amp; Status Boundary
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-ivory)]">
               {project.simulationBoundaryNotice}
@@ -231,21 +239,40 @@ export default async function ProjectCaseStudyPage({
         </div>
       </section>
 
+      {/* VERIFIED OUTCOMES & METRICS STRIP */}
+      {project.outcomesAndMetrics && project.outcomesAndMetrics.length > 0 ? (
+        <section className="mt-10 grid gap-px border border-[var(--color-rule)] bg-[var(--color-rule)] sm:grid-cols-2 lg:grid-cols-4">
+          {project.outcomesAndMetrics.map((metric) => (
+            <div key={metric.label} className="bg-[var(--color-surface)] p-5">
+              <p className="font-mono text-[10px] tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
+                {metric.label}
+              </p>
+              <p className="font-editorial mt-2 text-3xl text-[var(--color-ivory)] tabular-nums-clean">
+                {metric.value}
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
+                {metric.note}
+              </p>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
       {/* PROBLEM, TARGET USERS & SOLUTION */}
       <section className="mt-16 grid gap-12 border-b border-[var(--color-rule)] pb-16 lg:grid-cols-12">
         <div className="lg:col-span-5">
           <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
-            01 / Problem &amp; Target Users
+            01 / Problem &amp; Target Audience
           </p>
           <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)]">
-            Why balances alone do not answer whether payroll is safe.
+            Defining the operational friction clearly.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
             {project.problem}
           </p>
 
           <h3 className="mt-8 font-mono text-[11px] tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
-            Target Users (Hypothesized — No Existing Paying Customers)
+            Target Users (Not Existing Paying Customers)
           </h3>
           <ul className="mt-3 space-y-2.5 text-sm text-[var(--color-ivory-muted)]">
             {project.targetUsers.map((user) => (
@@ -265,7 +292,7 @@ export default async function ProjectCaseStudyPage({
             02 / Solution
           </p>
           <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)]">
-            Deterministic risk intelligence paired with plain-language clarity.
+            How the system addresses the problem.
           </h2>
           <ol className="mt-6 space-y-4">
             {project.solution.map((step, index) => (
@@ -285,25 +312,34 @@ export default async function ProjectCaseStudyPage({
         </div>
       </section>
 
-      {/* PRODUCT SCREENSHOTS */}
+      {/* PRODUCT SCREENSHOTS OR HONEST IN-PRODUCTION MEDIA GATE */}
       <section id="screenshots" className="mt-16 border-b border-[var(--color-rule)] pb-16">
         <div className="mb-8 max-w-2xl">
           <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
-            03 / Genuine Product Screenshots
+            03 / Visual Evidence &amp; Product Captures
           </p>
           <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)]">
-            Three deployed scenario stages from the repository.
+            {project.screenshots.length > 0
+              ? "Genuine deployed captures from the repository."
+              : "Production visuals pending completion review."}
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
-            Unedited captures sourced directly from{" "}
-            <code className="font-mono text-xs text-[var(--color-ivory)]">
-              thebvilder/treasury-guard/docs/screenshots/
-            </code>
-            . Each image documents the public simulated demo mode.
-          </p>
         </div>
 
-        <ScreenshotShowcase screenshots={project.screenshots} />
+        {project.screenshots.length > 0 ? (
+          <ScreenshotShowcase screenshots={project.screenshots} />
+        ) : (
+          <div className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-8 text-sm text-[var(--color-ivory-muted)]">
+            <p className="font-mono text-xs tracking-[0.14em] text-[var(--color-amber)] uppercase">
+              No Fabricated Mockups
+            </p>
+            <p className="mt-2 max-w-2xl leading-relaxed">
+              BVILDER LABS only publishes verified captures from completed builds or
+              reviewed production renders. Visual frames and the finished film for{" "}
+              <strong className="text-[var(--color-ivory)]">{project.name}</strong> will
+              be published here once active production and verification conclude.
+            </p>
+          </div>
+        )}
       </section>
 
       {/* DEMO VIDEO */}
@@ -346,53 +382,25 @@ export default async function ProjectCaseStudyPage({
         </section>
       ) : null}
 
-      {/* ARCHITECTURE & TECHNOLOGIES */}
+      {/* INTERACTIVE SYSTEM ARCHITECTURE & STACK */}
       <section className="mt-16 border-b border-[var(--color-rule)] pb-16">
-        <div className="max-w-3xl">
+        <div className="mb-8 max-w-3xl">
           <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
-            05 / System Architecture &amp; Stack
+            05 / Interactive System Architecture &amp; Stack
           </p>
           <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)]">
-            Strict boundaries between data, deterministic math, and AI.
+            Inspect modules, data flows, and trust boundaries.
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
             {project.architecture.overview}
           </p>
         </div>
 
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
-          {project.architecture.layers.map((layer) => (
-            <div
-              key={layer.layer}
-              className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-6"
-            >
-              <div className="flex items-center gap-2.5 text-[var(--color-brass)]">
-                <Layers className="h-4 w-4" aria-hidden="true" />
-                <h3 className="font-mono text-xs tracking-[0.14em] uppercase">
-                  {layer.layer}
-                </h3>
-              </div>
-              <ul className="mt-4 space-y-2 text-sm text-[var(--color-ivory)]">
-                {layer.components.map((comp) => (
-                  <li key={comp} className="flex items-start gap-2">
-                    <span
-                      className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--color-ivory-muted)]"
-                      aria-hidden="true"
-                    />
-                    <span>{comp}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 border-t border-[var(--color-rule)] pt-3.5 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
-                {layer.boundaryNote}
-              </p>
-            </div>
-          ))}
-        </div>
+        <InteractiveArchitecture layers={project.architecture.layers} />
 
         <div className="mt-10">
           <h3 className="font-mono text-xs tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
-            Technologies Used
+            Technologies &amp; Capabilities
           </h3>
           <div className="mt-4 grid gap-px border border-[var(--color-rule)] bg-[var(--color-rule)] sm:grid-cols-2 lg:grid-cols-3">
             {project.technologies.map((tech) => (
@@ -407,6 +415,63 @@ export default async function ProjectCaseStudyPage({
             ))}
           </div>
         </div>
+
+        {/* ENGINEERING DECISIONS & CHALLENGES */}
+        {(project.engineeringDecisions?.length || project.challengesAndLessons?.length) ? (
+          <div className="mt-12 grid gap-8 lg:grid-cols-12">
+            {project.engineeringDecisions && project.engineeringDecisions.length > 0 ? (
+              <div className="lg:col-span-7">
+                <h3 className="font-mono text-xs tracking-[0.16em] text-[var(--color-brass)] uppercase">
+                  Key Engineering &amp; Product Decisions
+                </h3>
+                <div className="mt-4 space-y-3">
+                  {project.engineeringDecisions.map((item) => (
+                    <div
+                      key={item.decision}
+                      className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-5"
+                    >
+                      <p className="text-sm font-medium text-[var(--color-ivory)]">
+                        {item.decision}
+                      </p>
+                      <p className="mt-2 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
+                        {item.rationale}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="space-y-6 lg:col-span-5">
+              {project.challengesAndLessons && project.challengesAndLessons.length > 0 ? (
+                <div className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-5">
+                  <h3 className="font-mono text-xs tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
+                    Challenges &amp; Lessons Learned
+                  </h3>
+                  <ul className="mt-4 space-y-3 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
+                    {project.challengesAndLessons.map((lesson) => (
+                      <li key={lesson}>— {lesson}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {project.distributionStrategy ? (
+                <div className="border border-[var(--color-rule)] bg-[var(--color-canvas)] p-5">
+                  <div className="flex items-center gap-2 text-[var(--color-brass)]">
+                    <Compass className="h-4 w-4" aria-hidden="true" />
+                    <h3 className="font-mono text-xs tracking-[0.16em] uppercase">
+                      Distribution &amp; Validation Strategy
+                    </h3>
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
+                    {project.distributionStrategy}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {/* TECHNICAL VERIFICATION */}
@@ -551,7 +616,7 @@ export default async function ProjectCaseStudyPage({
             </p>
           </div>
           <h2 className="font-editorial mt-3 text-2xl font-normal text-[var(--color-ivory)]">
-            What Treasury Guard is not today.
+            What {project.name} does not claim today.
           </h2>
 
           <ul className="mt-5 space-y-3 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
@@ -580,11 +645,11 @@ export default async function ProjectCaseStudyPage({
           <div className="flex items-center gap-2.5 text-[var(--color-sage)]">
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             <p className="font-mono text-[11px] tracking-[0.18em] uppercase">
-              09 / Future Development Plans
+              09 / Future Development Roadmap
             </p>
           </div>
           <h2 className="font-editorial mt-3 text-2xl font-normal text-[var(--color-ivory)]">
-            Gates before multi-tenant commercial use.
+            Next verification milestones.
           </h2>
 
           <ol className="mt-5 space-y-3.5 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
@@ -600,14 +665,13 @@ export default async function ProjectCaseStudyPage({
 
           <div className="mt-8 border-t border-[var(--color-rule)] pt-6">
             <p className="text-xs text-[var(--color-ivory-muted)]">
-              Interested in participating in a read-only Solana treasury pilot or
-              reviewing the architecture?
+              Interested in collaborating, reviewing the work, or discussing a pilot?
             </p>
             <Link
               href="/contact"
               className="mt-4 inline-flex items-center gap-2 bg-[var(--color-ivory)] px-5 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-canvas)] uppercase transition-opacity hover:opacity-90"
             >
-              <span>Discuss a Pilot</span>
+              <span>Contact BVILDER LABS</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
