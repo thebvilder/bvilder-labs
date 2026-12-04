@@ -2,7 +2,7 @@
 
 import { CheckCircle2, AlertCircle, Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { INQUIRY_TYPES } from "@/lib/content-schema";
+import { INQUIRY_TYPES } from "@/lib/constants";
 
 interface FormResponse {
   ok?: boolean;

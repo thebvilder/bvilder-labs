@@ -1,31 +1,19 @@
 import { z } from "zod";
+import {
+  INQUIRY_TYPES,
+  PROJECT_CATEGORIES,
+  PROJECT_CLASSIFICATIONS,
+  PROJECT_STATUSES,
+  PUBLICATION_STATUSES,
+} from "./constants";
 
-export const PROJECT_CATEGORIES = [
-  "AI",
-  "Fintech",
-  "Cybersecurity",
-  "Software",
-  "Research",
-  "Creative Technology",
-] as const;
-
-export const PROJECT_STATUSES = [
-  "Research",
-  "In Development",
-  "Shipped",
-  "Archived",
-] as const;
-
-export const PROJECT_CLASSIFICATIONS = [
-  "Live Product",
-  "In Development",
-  "Research",
-  "Experiment",
-  "Hackathon Project",
-  "Open-Source",
-] as const;
-
-export const PUBLICATION_STATUSES = ["draft", "published"] as const;
+export {
+  INQUIRY_TYPES,
+  PROJECT_CATEGORIES,
+  PROJECT_CLASSIFICATIONS,
+  PROJECT_STATUSES,
+  PUBLICATION_STATUSES,
+};
 
 const safeUrlSchema = z
   .string()
@@ -234,14 +222,6 @@ export const journalEntrySchema = z.object({
 });
 
 export type JournalEntry = z.infer<typeof journalEntrySchema>;
-
-export const INQUIRY_TYPES = [
-  "Product Collaboration",
-  "Research Inquiry",
-  "Technical Advisory",
-  "Business Inquiry",
-  "General",
-] as const;
 
 export const contactSubmissionSchema = z.object({
   name: z.string().trim().min(2, "Please provide your name.").max(100),

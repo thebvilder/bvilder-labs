@@ -4,11 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  PROJECT_CATEGORIES,
-  PROJECT_STATUSES,
-  type Project,
-} from "@/lib/content-schema";
+import { PROJECT_CATEGORIES, PROJECT_STATUSES } from "@/lib/constants";
+import type { Project } from "@/lib/content-schema";
 import { StatusBadge } from "./status-badge";
 
 export function ProjectsCatalog({ projects }: { projects: Project[] }) {

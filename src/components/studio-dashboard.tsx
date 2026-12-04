@@ -3,13 +3,12 @@
 import { AlertCircle, CheckCircle2, LogOut, Plus, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  PROJECT_STATUSES,
-  PUBLICATION_STATUSES,
-  type Experiment,
-  type JournalEntry,
-  type Project,
-  type ResearchArticle,
+import { PROJECT_STATUSES, PUBLICATION_STATUSES } from "@/lib/constants";
+import type {
+  Experiment,
+  JournalEntry,
+  Project,
+  ResearchArticle,
 } from "@/lib/content-schema";
 import type { ContentCollection } from "@/lib/content";
 
