@@ -6,13 +6,10 @@ import {
   Color,
   EdgesGeometry,
   Float32BufferAttribute,
-  FogExp2,
   Group,
-  InstancedMesh,
-  LineBasicMaterial,
   LineSegments,
   Mesh,
-  Object3D,
+  NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
   Points,
@@ -25,12 +22,15 @@ import {
 import { computeChapterWeights } from "./chapters";
 import {
   AdaptivePerformanceController,
+  isIntegratedGpuRenderer,
   isSoftwareWebGLRenderer,
   type QualityTier,
 } from "./performance-controller";
 import {
   ARCH_GLASS_FRAGMENT_SHADER,
   ARCH_GLASS_VERTEX_SHADER,
+  ARCH_LINE_FRAGMENT_SHADER,
+  ARCH_LINE_VERTEX_SHADER,
   PARTICLE_FRAGMENT_SHADER,
   PARTICLE_VERTEX_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
@@ -43,6 +43,7 @@ export interface TelemetrySnapshot {
   droppedFrames: number;
   targetFps: 30 | 60 | 0;
   qualityTier: QualityTier;
+  effectiveDpr: number;
   particleCount: number;
   cameraZ: number;
   progress: number;
@@ -66,13 +67,114 @@ function seededRandom(seed: number): () => number {
   };
 }
 
+function createLineShaderMaterial(
+  colorHex: number,
+  opacity: number,
+  additive = false
+): ShaderMaterial {
+  const mat = new ShaderMaterial({
+    vertexShader: ARCH_LINE_VERTEX_SHADER,
+    fragmentShader: ARCH_LINE_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    blending: additive ? AdditiveBlending : NormalBlending,
+    uniforms: {
+      uColor: { value: new Color(colorHex) },
+      uOpacity: { value: opacity },
+    },
+  });
+  mat.customProgramCacheKey = () => "bvilder-arch-line-v1";
+  return mat;
+}
+
+function createArchGlassMaterial(
+  colorHex: number,
+  opacity: number,
+  focus: number,
+  blueprint: boolean,
+  depthWrite = false
+): ShaderMaterial {
+  const mat = new ShaderMaterial({
+    vertexShader: ARCH_GLASS_VERTEX_SHADER,
+    fragmentShader: ARCH_GLASS_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite,
+    uniforms: {
+      uOpacity: { value: opacity },
+      uFocus: { value: focus },
+      uBlueprint: { value: blueprint ? 1 : 0 },
+      uBaseColor: { value: new Color(colorHex) },
+    },
+  });
+  mat.customProgramCacheKey = () => "bvilder-arch-glass-v1";
+  return mat;
+}
+
+/**
+ * Builds one merged static BufferGeometry for the 48 architectural monolith nodes
+ * so they reuse the exact same compiled ARCH_GLASS WebGL program as the 4 plates
+ * (eliminates #define USE_INSTANCING shader variant compilation and reduces draw calls).
+ */
+function buildMergedNodesGeometry(): BufferGeometry {
+  const baseBox = new BoxGeometry(0.11, 0.11, 0.11);
+  const srcPos = baseBox.getAttribute("position") as BufferAttribute;
+  const srcNorm = baseBox.getAttribute("normal") as BufferAttribute;
+  const srcIdx = baseBox.getIndex()!;
+
+  const instCount = 48;
+  const vertsPerBox = srcPos.count;
+  const idxPerBox = srcIdx.count;
+
+  const positions = new Float32Array(instCount * vertsPerBox * 3);
+  const normals = new Float32Array(instCount * vertsPerBox * 3);
+  const indices = new Uint16Array(instCount * idxPerBox);
+
+  for (let idx = 0; idx < instCount; idx++) {
+    const layer = idx % 4;
+    const slot = Math.floor(idx / 4);
+    const col = slot % 4;
+    const row = Math.floor(slot / 4);
+    const ox = (col - 1.5) * 0.82;
+    const oy = -1.25 + layer * 0.84 + 0.09;
+    const oz = (row - 1) * 0.68;
+    const scale = layer === 1 ? 1.15 : 0.9;
+
+    const vBase = idx * vertsPerBox;
+    for (let v = 0; v < vertsPerBox; v++) {
+      const dst3 = (vBase + v) * 3;
+      positions[dst3] = srcPos.getX(v) * scale + ox;
+      positions[dst3 + 1] = srcPos.getY(v) * scale + oy;
+      positions[dst3 + 2] = srcPos.getZ(v) * scale + oz;
+
+      normals[dst3] = srcNorm.getX(v);
+      normals[dst3 + 1] = srcNorm.getY(v);
+      normals[dst3 + 2] = srcNorm.getZ(v);
+    }
+
+    const iBase = idx * idxPerBox;
+    for (let k = 0; k < idxPerBox; k++) {
+      indices[iBase + k] = srcIdx.getX(k) + vBase;
+    }
+  }
+
+  baseBox.dispose();
+
+  const merged = new BufferGeometry();
+  merged.setAttribute("position", new BufferAttribute(positions, 3));
+  merged.setAttribute("normal", new BufferAttribute(normals, 3));
+  merged.setIndex(new BufferAttribute(indices, 1));
+  return merged;
+}
+
 /**
  * Single-context modular Three.js engine engineered for minimal main-thread blocking:
- * - Tree-shakeable named Three.js imports (zero full-namespace bloat)
- * - Ultra-lightweight custom GLSL shaders (<3ms compile vs ~800ms PBR MeshStandardMaterial)
- * - Progressive 3-frame chunked scene construction + compileAsync when supported
- * - 5-tier AdaptivePerformanceController with P95 frame-time hysteresis & zero-allocation loop
- * - Dynamic draw-range & DPR scaling without reconstructing geometries on scroll or tier changes
+ * - Tree-shakeable named Three.js imports & 4 tiny shared custom GLSL programs total
+ *   (singularity, particle, arch-line, arch-glass) — zero LineBasicMaterial or PBR bloat
+ * - Staggered 4-stage progressive scene construction across isolated frames with
+ *   single-shader warm-up (zero synchronous multi-chapter compile spikes, no compileAsync)
+ * - Resolution-first AdaptivePerformanceController with integrated GPU detection,
+ *   rapid severe-lag downshift, and conservative upshift hysteresis
+ * - Deterministic GPU, scene-graph, and listener disposal for zero memory leaks
  */
 export class LaboratoryWebGLEngine {
   private readonly container: HTMLElement;
@@ -86,27 +188,36 @@ export class LaboratoryWebGLEngine {
   private readonly singularityMaterial: ShaderMaterial;
   private readonly singularityMesh: Mesh;
 
+  private particlePoints: Points | null = null;
   private particleMaterial: ShaderMaterial | null = null;
   private particleGeometry: BufferGeometry | null = null;
+
   private networkLines: LineSegments | null = null;
-  private networkMaterial: LineBasicMaterial | null = null;
+  private networkMaterial: ShaderMaterial | null = null;
 
   private architectureGroup: Group | null = null;
   private plateGeometry: BoxGeometry | null = null;
   private plateEdgesGeometry: EdgesGeometry | null = null;
   private conduitGeometry: BufferGeometry | null = null;
-  private conduitMaterial: LineBasicMaterial | null = null;
-  private instancedNodes: InstancedMesh | null = null;
-  private instancedNodeMaterial: ShaderMaterial | null = null;
+  private conduitMaterial: ShaderMaterial | null = null;
+  private conduitLines: LineSegments | null = null;
+  private mergedNodesGeometry: BufferGeometry | null = null;
+  private mergedNodesMaterial: ShaderMaterial | null = null;
+  private mergedNodesMesh: Mesh | null = null;
+
   private readonly layerPlates: Mesh[] = [];
   private readonly layerPlateMaterials: ShaderMaterial[] = [];
   private readonly layerEdges: LineSegments[] = [];
-  private readonly layerEdgeMaterials: LineBasicMaterial[] = [];
+  private readonly layerEdgeMaterials: ShaderMaterial[] = [];
 
   private rafId: number | null = null;
-  private initStageTimer: number | null = null;
-  private advancedStagesBuilt = false;
+  private stageTimerId: number | null = null;
+  private buildStage = 0; // 0=genesis, 1=particles, 2=network, 3=plates, 4=nodes+conduits
+  private warmupLinesFrames = 0;
+  private warmupArchFrames = 0;
   private cachedNetworkNodes: Vector3[] | null = null;
+  private randFn: (() => number) | null = null;
+
   private disposed = false;
   private paused = false;
 
@@ -137,18 +248,17 @@ export class LaboratoryWebGLEngine {
     this.onFallbackToStatic = options.onFallbackToStatic;
 
     this.controller = new AdaptivePerformanceController(options.initialTier);
-    const initialProfile = this.controller.getProfile();
-    this.maxParticleCapacity = Math.max(initialProfile.particleCount, 240);
 
     const width = Math.max(options.container.clientWidth, 320);
     const height = Math.max(options.container.clientHeight, 320);
     const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
     const isMobileViewport = width < 768;
 
-    this.activeDpr = Math.min(dpr, initialProfile.maxDpr);
-
+    const initialProfile = this.controller.getProfile();
     this.renderer = new WebGLRenderer({
-      antialias: initialProfile.antialias,
+      // Skip redundant 4x MSAA on HiDPI screens (>=1.5x) where analytic shaders
+      // and supersampled DPR already smooth edges without starving integrated GPUs
+      antialias: initialProfile.antialias && dpr < 1.5,
       alpha: true,
       powerPreference: isMobileViewport ? "default" : "high-performance",
       failIfMajorPerformanceCaveat: true,
@@ -156,7 +266,7 @@ export class LaboratoryWebGLEngine {
       stencil: false,
     });
 
-    // Single-context software-renderer guard (no secondary probe context needed)
+    // Single-context GPU capability check (no secondary probe context needed)
     const gl = this.renderer.getContext();
     const dbg = gl.getExtension("WEBGL_debug_renderer_info");
     if (dbg) {
@@ -165,7 +275,16 @@ export class LaboratoryWebGLEngine {
         this.renderer.dispose();
         throw new Error("Software WebGL renderer detected; using static architectural tier.");
       }
+      // Integrated laptop GPUs (e.g., Intel Iris/UHD) are fill-rate bound at Retina DPR;
+      // start in Balanced (1.0x native CSS DPR, 60 FPS target, full 5-chapter visuals).
+      if (!isMobileViewport && isIntegratedGpuRenderer(rendererStr)) {
+        this.controller.clampMaxTier("balanced");
+      }
     }
+
+    const activeProfile = this.controller.getProfile();
+    this.maxParticleCapacity = Math.max(activeProfile.particleCount, 240);
+    this.activeDpr = this.controller.computeEffectiveDpr(dpr);
 
     this.renderer.setPixelRatio(this.activeDpr);
     this.renderer.setSize(width, height);
@@ -201,7 +320,6 @@ export class LaboratoryWebGLEngine {
     options.container.appendChild(this.renderer.domElement);
 
     this.scene = new Scene();
-    this.scene.fog = new FogExp2(0x07080a, 0.042);
 
     this.camera = new PerspectiveCamera(44, width / height, 0.1, 80);
     this.camera.position.set(0, 0.15, isMobileViewport ? 9.4 : 7.4);
@@ -209,7 +327,7 @@ export class LaboratoryWebGLEngine {
     this.rootGroup = new Group();
     this.scene.add(this.rootGroup);
 
-    // STAGE 1 (Immediate, <5ms): Genesis Singularity Core
+    // STAGE 0 (Immediate): Genesis Singularity Core (1 quad, 1 minimal shader)
     this.singularityMaterial = new ShaderMaterial({
       vertexShader: SINGULARITY_VERTEX_SHADER,
       fragmentShader: SINGULARITY_FRAGMENT_SHADER,
@@ -231,20 +349,22 @@ export class LaboratoryWebGLEngine {
     this.handleResizeBound = this.handleResize.bind(this);
     window.addEventListener("resize", this.handleResizeBound, { passive: true });
 
+    this.prepareNetworkAnchors();
+
     const now = performance.now();
     this.lastRenderTime = now;
     this.lastEvalTime = now;
     this.startLoop();
 
-    // STAGE 2 & 3 (Progressive non-blocking construction across subsequent idle frames)
-    this.scheduleProgressiveSceneBuild();
+    // Schedule staggered non-blocking construction of Stages 1 -> 2 -> 3 -> 4
+    this.scheduleNextBuildStage(28);
   }
 
-  private scheduleProgressiveSceneBuild(): void {
+  private prepareNetworkAnchors(): void {
     const profile = this.controller.getProfile();
     const rand = seededRandom(20261204);
+    this.randFn = rand;
 
-    // Precompute cluster anchors once
     const nodeCount = Math.max(profile.networkNodeCount, 24);
     const networkNodes: Vector3[] = [];
     for (let n = 0; n < nodeCount; n++) {
@@ -260,23 +380,61 @@ export class LaboratoryWebGLEngine {
       );
     }
     this.cachedNetworkNodes = networkNodes;
-
-    // Build particles on the next idle tick; defer Chapter 02/03 network & monolith
-    // shaders until the visitor actually scrolls past Genesis (progress > 0.05)
-    this.initStageTimer = window.setTimeout(() => {
-      if (this.disposed) return;
-      this.buildParticleSystem(networkNodes, rand);
-      if (this.targetProgress > 0.05) {
-        this.ensureAdvancedStagesBuilt();
-      }
-    }, 32);
   }
 
-  private ensureAdvancedStagesBuilt(): void {
-    if (this.advancedStagesBuilt || this.disposed || !this.cachedNetworkNodes) return;
-    this.advancedStagesBuilt = true;
-    this.buildNetworkLines(this.cachedNetworkNodes);
-    this.buildArchitecturalMonolith();
+  private scheduleNextBuildStage(delayMs: number): void {
+    if (this.disposed || this.buildStage >= 4) return;
+    if (this.stageTimerId !== null) {
+      window.clearTimeout(this.stageTimerId);
+    }
+    this.stageTimerId = window.setTimeout(() => {
+      this.stageTimerId = null;
+      if (this.disposed || this.paused) return;
+      this.advanceOneBuildStage();
+      if (this.buildStage < 4) {
+        this.scheduleNextBuildStage(95);
+      }
+    }, delayMs);
+  }
+
+  /**
+   * Executes strictly ONE lightweight scene construction step per frame slice so
+   * geometry uploads and custom GLSL PSO compiles never stack into a long task.
+   */
+  private advanceOneBuildStage(): void {
+    if (this.disposed || this.buildStage >= 4) return;
+
+    if (this.buildStage === 0) {
+      this.buildStage = 1;
+      if (this.cachedNetworkNodes && this.randFn) {
+        this.buildParticleSystem(this.cachedNetworkNodes, this.randFn);
+      }
+      return;
+    }
+
+    if (this.buildStage === 1) {
+      this.buildStage = 2;
+      if (this.cachedNetworkNodes) {
+        this.buildNetworkLines(this.cachedNetworkNodes);
+        this.warmupLinesFrames = 1;
+      }
+      return;
+    }
+
+    if (this.buildStage === 2) {
+      this.buildStage = 3;
+      this.buildArchitecturalPlatesAndEdges();
+      this.warmupArchFrames = 1;
+      return;
+    }
+
+    if (this.buildStage === 3) {
+      this.buildStage = 4;
+      this.buildMergedNodesAndConduits();
+      // Release temporary builder buffers once all stages are constructed
+      this.cachedNetworkNodes = null;
+      this.randFn = null;
+    }
   }
 
   private buildParticleSystem(networkNodes: Vector3[], rand: () => number): void {
@@ -365,7 +523,8 @@ export class LaboratoryWebGLEngine {
 
     this.particleGeometry = geometry;
     this.particleMaterial = material;
-    this.rootGroup.add(new Points(geometry, material));
+    this.particlePoints = new Points(geometry, material);
+    this.rootGroup.add(this.particlePoints);
   }
 
   private buildNetworkLines(networkNodes: Vector3[]): void {
@@ -389,19 +548,17 @@ export class LaboratoryWebGLEngine {
     }
     const lineGeo = new BufferGeometry();
     lineGeo.setAttribute("position", new Float32BufferAttribute(edgeCoords, 3));
-    this.networkMaterial = new LineBasicMaterial({
-      color: this.blueprintMode ? 0x8ad0ec : 0xd4a36a,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-    });
+    this.networkMaterial = createLineShaderMaterial(
+      this.blueprintMode ? 0x8ad0ec : 0xd4a36a,
+      0,
+      true
+    );
     this.networkLines = new LineSegments(lineGeo, this.networkMaterial);
     this.networkLines.visible = false;
     this.rootGroup.add(this.networkLines);
   }
 
-  private buildArchitecturalMonolith(): void {
+  private buildArchitecturalPlatesAndEdges(): void {
     const group = new Group();
     group.visible = false;
     this.architectureGroup = group;
@@ -412,71 +569,51 @@ export class LaboratoryWebGLEngine {
 
     for (let l = 0; l < 4; l++) {
       const y = -1.25 + l * 0.84;
-      const plateMat = new ShaderMaterial({
-        vertexShader: ARCH_GLASS_VERTEX_SHADER,
-        fragmentShader: ARCH_GLASS_FRAGMENT_SHADER,
-        transparent: true,
-        depthWrite: false,
-        uniforms: {
-          uOpacity: { value: 0.3 },
-          uFocus: { value: 0 },
-          uBlueprint: { value: this.blueprintMode ? 1 : 0 },
-          uBaseColor: { value: new Color(0x14171d) },
-        },
-      });
+      const plateMat = createArchGlassMaterial(
+        0x14171d,
+        0.3,
+        0,
+        this.blueprintMode,
+        false
+      );
+      plateMat.wireframe = this.blueprintMode;
       const plate = new Mesh(this.plateGeometry, plateMat);
       plate.position.y = y;
       group.add(plate);
       this.layerPlates.push(plate);
       this.layerPlateMaterials.push(plateMat);
 
-      const edgeMat = new LineBasicMaterial({
-        color: l === 1 ? 0xd4a36a : 0x8f8a80,
-        transparent: true,
-        opacity: 0.5,
-      });
+      const edgeMat = createLineShaderMaterial(
+        l === 1 ? 0xd4a36a : 0x8f8a80,
+        0.5,
+        false
+      );
       const wireframe = new LineSegments(this.plateEdgesGeometry, edgeMat);
       wireframe.position.y = y;
       group.add(wireframe);
       this.layerEdges.push(wireframe);
       this.layerEdgeMaterials.push(edgeMat);
     }
+  }
 
-    const nodeGeo = new BoxGeometry(0.11, 0.11, 0.11);
-    this.instancedNodeMaterial = new ShaderMaterial({
-      vertexShader: ARCH_GLASS_VERTEX_SHADER,
-      fragmentShader: ARCH_GLASS_FRAGMENT_SHADER,
-      transparent: true,
-      uniforms: {
-        uOpacity: { value: 0.85 },
-        uFocus: { value: 0.45 },
-        uBlueprint: { value: this.blueprintMode ? 1 : 0 },
-        uBaseColor: { value: new Color(0xdad4c8) },
-      },
-    });
-    const instCount = 48;
-    this.instancedNodes = new InstancedMesh(
-      nodeGeo,
-      this.instancedNodeMaterial,
-      instCount
+  private buildMergedNodesAndConduits(): void {
+    const group = this.architectureGroup;
+    if (!group) return;
+
+    this.mergedNodesGeometry = buildMergedNodesGeometry();
+    this.mergedNodesMaterial = createArchGlassMaterial(
+      0xdad4c8,
+      0.85,
+      0.45,
+      this.blueprintMode,
+      true
     );
-    const dummy = new Object3D();
-    for (let idx = 0; idx < instCount; idx++) {
-      const layer = idx % 4;
-      const slot = Math.floor(idx / 4);
-      const col = slot % 4;
-      const row = Math.floor(slot / 4);
-      dummy.position.set(
-        (col - 1.5) * 0.82,
-        -1.25 + layer * 0.84 + 0.09,
-        (row - 1) * 0.68
-      );
-      dummy.scale.setScalar(layer === 1 ? 1.15 : 0.9);
-      dummy.updateMatrix();
-      this.instancedNodes.setMatrixAt(idx, dummy.matrix);
-    }
-    this.instancedNodes.instanceMatrix.needsUpdate = true;
-    group.add(this.instancedNodes);
+    this.mergedNodesMaterial.wireframe = this.blueprintMode;
+    this.mergedNodesMesh = new Mesh(
+      this.mergedNodesGeometry,
+      this.mergedNodesMaterial
+    );
+    group.add(this.mergedNodesMesh);
 
     const conduitPoints: number[] = [];
     const pillarCoords: Array<[number, number]> = [
@@ -494,12 +631,13 @@ export class LaboratoryWebGLEngine {
       "position",
       new Float32BufferAttribute(conduitPoints, 3)
     );
-    this.conduitMaterial = new LineBasicMaterial({
-      color: this.blueprintMode ? 0x8ad0ec : 0xd4a36a,
-      transparent: true,
-      opacity: 0.42,
-    });
-    group.add(new LineSegments(this.conduitGeometry, this.conduitMaterial));
+    this.conduitMaterial = createLineShaderMaterial(
+      this.blueprintMode ? 0x8ad0ec : 0xd4a36a,
+      0.42,
+      false
+    );
+    this.conduitLines = new LineSegments(this.conduitGeometry, this.conduitMaterial);
+    group.add(this.conduitLines);
   }
 
   private applyCurrentTierProfile(): void {
@@ -511,10 +649,13 @@ export class LaboratoryWebGLEngine {
     }
 
     const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    const nextDpr = Math.min(dpr, profile.maxDpr);
-    if (Math.abs(nextDpr - this.activeDpr) > 0.05) {
+    const nextDpr = this.controller.computeEffectiveDpr(dpr);
+    if (Math.abs(nextDpr - this.activeDpr) > 0.03) {
       this.activeDpr = nextDpr;
       this.renderer.setPixelRatio(this.activeDpr);
+      const width = Math.max(this.container.clientWidth, 320);
+      const height = Math.max(this.container.clientHeight, 320);
+      this.renderer.setSize(width, height, false);
       if (this.particleMaterial) {
         this.particleMaterial.uniforms.uPixelRatio.value = this.activeDpr;
       }
@@ -528,9 +669,6 @@ export class LaboratoryWebGLEngine {
 
   public setProgress(progress: number): void {
     this.targetProgress = Math.max(0, Math.min(1, progress));
-    if (this.targetProgress > 0.05 && !this.advancedStagesBuilt) {
-      this.ensureAdvancedStagesBuilt();
-    }
   }
 
   public setPointer(normX: number, normY: number): void {
@@ -555,24 +693,33 @@ export class LaboratoryWebGLEngine {
   public setBlueprintMode(enabled: boolean): void {
     this.blueprintMode = enabled;
     const accentHex = enabled ? 0x8ad0ec : 0xd4a36a;
-    this.networkMaterial?.color.setHex(accentHex);
-    this.conduitMaterial?.color.setHex(accentHex);
+    if (this.networkMaterial) {
+      (this.networkMaterial.uniforms.uColor.value as Color).setHex(accentHex);
+    }
+    if (this.conduitMaterial) {
+      (this.conduitMaterial.uniforms.uColor.value as Color).setHex(accentHex);
+    }
     const bpVal = enabled ? 1 : 0;
     for (const mat of this.layerPlateMaterials) {
       mat.uniforms.uBlueprint.value = bpVal;
       mat.wireframe = enabled;
     }
-    if (this.instancedNodeMaterial) {
-      this.instancedNodeMaterial.uniforms.uBlueprint.value = bpVal;
-      this.instancedNodeMaterial.wireframe = enabled;
+    if (this.mergedNodesMaterial) {
+      this.mergedNodesMaterial.uniforms.uBlueprint.value = bpVal;
+      this.mergedNodesMaterial.wireframe = enabled;
     }
   }
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
-    if (!paused && !this.disposed && this.rafId === null) {
-      this.lastRenderTime = performance.now();
-      this.startLoop();
+    if (!paused && !this.disposed) {
+      if (this.buildStage < 4 && this.stageTimerId === null) {
+        this.scheduleNextBuildStage(40);
+      }
+      if (this.rafId === null) {
+        this.lastRenderTime = performance.now();
+        this.startLoop();
+      }
     }
   }
 
@@ -582,7 +729,7 @@ export class LaboratoryWebGLEngine {
     const height = Math.max(this.container.clientHeight, 320);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
   }
 
   private startLoop(): void {
@@ -608,7 +755,21 @@ export class LaboratoryWebGLEngine {
         return;
       }
       this.lastRenderTime = now;
-      this.controller.recordFrame(frameDeltaMs);
+
+      // If visitor scrolls before idle timers finish, advance at most 1 build stage per frame
+      if (this.targetProgress > 0.05 && this.buildStage < 4) {
+        this.advanceOneBuildStage();
+      }
+
+      // Record steady-state frame budgets once progressive scene construction settles
+      // so one-time shader warm-up frames do not prematurely force a lower quality tier.
+      const isWarmupFrame =
+        this.buildStage < 4 ||
+        this.warmupLinesFrames > 0 ||
+        this.warmupArchFrames > 0;
+      if (!isWarmupFrame) {
+        this.controller.recordFrame(frameDeltaMs);
+      }
 
       const delta = Math.min(frameDeltaMs / 1000, 0.05);
       const dampScale = Math.min(1, delta * 60);
@@ -651,58 +812,77 @@ export class LaboratoryWebGLEngine {
       this.singularityMesh.lookAt(this.camera.position);
 
       if (this.networkLines && this.networkMaterial) {
-        const netOpacity = profile.enableNetworkLines
-          ? Math.min(
-              0.48,
-              weights.intelligence * 0.42 +
-                weights.beyond * 0.16 +
-                (this.blueprintMode ? 0.14 : 0)
-            )
-          : 0;
-        this.networkMaterial.opacity = netOpacity;
-        this.networkLines.visible = netOpacity > 0.01;
-        this.networkLines.scale.setScalar(
-          0.85 + weights.intelligence * 0.22 + weights.beyond * 0.6
-        );
+        if (this.warmupLinesFrames > 0) {
+          // Single-frame sub-visible PSO warm-up for the tiny 12-line ARCH_LINE shader
+          this.warmupLinesFrames--;
+          this.networkMaterial.uniforms.uOpacity.value = 0.001;
+          this.networkLines.visible = true;
+          this.networkLines.scale.setScalar(0.01);
+        } else {
+          const netOpacity = profile.enableNetworkLines
+            ? Math.min(
+                0.48,
+                weights.intelligence * 0.42 +
+                  weights.beyond * 0.16 +
+                  (this.blueprintMode ? 0.14 : 0)
+              )
+            : 0;
+          this.networkMaterial.uniforms.uOpacity.value = netOpacity;
+          this.networkLines.visible = netOpacity > 0.01;
+          this.networkLines.scale.setScalar(
+            0.85 + weights.intelligence * 0.22 + weights.beyond * 0.6
+          );
+        }
       }
 
       if (this.architectureGroup) {
-        this.architectureGroup.visible = engPresence > 0.03;
-        if (this.architectureGroup.visible) {
-          this.architectureGroup.scale.setScalar(0.72 + engPresence * 0.28);
-
-          for (let l = 0; l < this.layerPlates.length; l++) {
-            const plate = this.layerPlates[l];
-            const edge = this.layerEdges[l];
-            const isFocused = this.focusedLayer === l;
-            const targetY = -1.25 + l * 0.84 + (isFocused ? 0.14 : 0);
-            plate.position.y +=
-              (targetY - plate.position.y) * Math.min(1, 0.12 * dampScale);
-            edge.position.y = plate.position.y;
-
-            const plateMat = this.layerPlateMaterials[l];
-            plateMat.uniforms.uOpacity.value = engPresence * (isFocused ? 0.56 : 0.28);
-            plateMat.uniforms.uFocus.value = isFocused ? 1 : 0;
-
-            const edgeMat = this.layerEdgeMaterials[l];
-            edgeMat.opacity = engPresence * (isFocused ? 0.95 : 0.42);
-            edgeMat.color.setHex(
-              this.blueprintMode
-                ? 0x8ad0ec
-                : isFocused
-                  ? 0xd4a36a
-                  : l === 1
-                    ? 0xc4955e
-                    : 0x7c786f
-            );
+        if (this.warmupArchFrames > 0) {
+          // Single-frame sub-visible PSO warm-up for the shared 32-line ARCH_GLASS shader
+          this.warmupArchFrames--;
+          this.architectureGroup.visible = true;
+          this.architectureGroup.scale.setScalar(0.001);
+          for (let l = 0; l < this.layerPlateMaterials.length; l++) {
+            this.layerPlateMaterials[l].uniforms.uOpacity.value = 0.001;
+            this.layerEdgeMaterials[l].uniforms.uOpacity.value = 0.001;
           }
+        } else {
+          this.architectureGroup.visible = engPresence > 0.03;
+          if (this.architectureGroup.visible) {
+            this.architectureGroup.scale.setScalar(0.72 + engPresence * 0.28);
 
-          if (this.instancedNodes && this.instancedNodeMaterial) {
-            this.instancedNodes.visible = profile.enableMonolithNodes;
-            this.instancedNodeMaterial.uniforms.uOpacity.value = engPresence * 0.88;
-          }
-          if (this.conduitMaterial) {
-            this.conduitMaterial.opacity = engPresence * 0.45;
+            for (let l = 0; l < this.layerPlates.length; l++) {
+              const plate = this.layerPlates[l];
+              const edge = this.layerEdges[l];
+              const isFocused = this.focusedLayer === l;
+              const targetY = -1.25 + l * 0.84 + (isFocused ? 0.14 : 0);
+              plate.position.y +=
+                (targetY - plate.position.y) * Math.min(1, 0.12 * dampScale);
+              edge.position.y = plate.position.y;
+
+              const plateMat = this.layerPlateMaterials[l];
+              plateMat.uniforms.uOpacity.value = engPresence * (isFocused ? 0.56 : 0.28);
+              plateMat.uniforms.uFocus.value = isFocused ? 1 : 0;
+
+              const edgeMat = this.layerEdgeMaterials[l];
+              edgeMat.uniforms.uOpacity.value = engPresence * (isFocused ? 0.95 : 0.42);
+              (edgeMat.uniforms.uColor.value as Color).setHex(
+                this.blueprintMode
+                  ? 0x8ad0ec
+                  : isFocused
+                    ? 0xd4a36a
+                    : l === 1
+                      ? 0xc4955e
+                      : 0x7c786f
+              );
+            }
+
+            if (this.mergedNodesMesh && this.mergedNodesMaterial) {
+              this.mergedNodesMesh.visible = profile.enableMonolithNodes;
+              this.mergedNodesMaterial.uniforms.uOpacity.value = engPresence * 0.88;
+            }
+            if (this.conduitMaterial) {
+              this.conduitMaterial.uniforms.uOpacity.value = engPresence * 0.45;
+            }
           }
         }
       }
@@ -735,8 +915,8 @@ export class LaboratoryWebGLEngine {
 
       this.renderer.render(this.scene, this.camera);
 
-      // Evaluate P95 frame times & adaptive tiering every 800ms
-      if (now - this.lastEvalTime >= 800) {
+      // Evaluate P95 frame times & resolution-first adaptive tiering every 550ms
+      if (now - this.lastEvalTime >= 550) {
         this.lastEvalTime = now;
         const metrics = this.controller.evaluate(now);
         if (metrics.changed) {
@@ -749,6 +929,7 @@ export class LaboratoryWebGLEngine {
           droppedFrames: metrics.droppedFrames,
           targetFps: metrics.targetFps,
           qualityTier: metrics.tier,
+          effectiveDpr: this.activeDpr,
           particleCount: activeProfile.particleCount,
           cameraZ: Number(this.camera.position.z.toFixed(2)),
           progress: Number(this.smoothProgress.toFixed(3)),
@@ -766,9 +947,9 @@ export class LaboratoryWebGLEngine {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-    if (this.initStageTimer !== null) {
-      window.clearTimeout(this.initStageTimer);
-      this.initStageTimer = null;
+    if (this.stageTimerId !== null) {
+      window.clearTimeout(this.stageTimerId);
+      this.stageTimerId = null;
     }
     window.removeEventListener("resize", this.handleResizeBound);
     this.renderer.domElement.removeEventListener(
@@ -790,8 +971,8 @@ export class LaboratoryWebGLEngine {
     this.plateEdgesGeometry?.dispose();
     this.conduitGeometry?.dispose();
     this.conduitMaterial?.dispose();
-    this.instancedNodes?.geometry.dispose();
-    this.instancedNodeMaterial?.dispose();
+    this.mergedNodesGeometry?.dispose();
+    this.mergedNodesMaterial?.dispose();
 
     for (const mat of this.layerPlateMaterials) {
       mat.dispose();
@@ -800,7 +981,35 @@ export class LaboratoryWebGLEngine {
       mat.dispose();
     }
 
+    this.layerPlates.length = 0;
+    this.layerPlateMaterials.length = 0;
+    this.layerEdges.length = 0;
+    this.layerEdgeMaterials.length = 0;
+    this.cachedNetworkNodes = null;
+    this.randFn = null;
+
+    this.architectureGroup?.clear();
+    this.rootGroup.clear();
+    this.scene.clear();
+
+    this.particlePoints = null;
+    this.particleGeometry = null;
+    this.particleMaterial = null;
+    this.networkLines = null;
+    this.networkMaterial = null;
+    this.architectureGroup = null;
+    this.plateGeometry = null;
+    this.plateEdgesGeometry = null;
+    this.conduitGeometry = null;
+    this.conduitMaterial = null;
+    this.conduitLines = null;
+    this.mergedNodesGeometry = null;
+    this.mergedNodesMaterial = null;
+    this.mergedNodesMesh = null;
+
+    this.renderer.renderLists.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

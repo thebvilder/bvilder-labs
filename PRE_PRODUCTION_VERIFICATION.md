@@ -1,7 +1,7 @@
 # Pre-Production Performance & Verification Report — BVILDER LABS
 
 **Branch:** `feature/cinematic-experience` (isolated from baseline `main` `v1.0.0-baseline`)  
-**Release Candidate Tag:** `v1.1.0-rc2-cinematic`  
+**Release Candidate Tag:** `v1.1.0-rc3-cinematic` (supersedes `v1.1.0-rc2-cinematic`)  
 **Verification Date:** December 4, 2026
 
 ## 1. Before-and-After Benchmark Comparison (Comparable Controlled Runs)
@@ -18,6 +18,8 @@ All local runs measured against compiled production server (`next start`, `127.0
 | **RC2 Optimized (`v1.1.0-rc2`)** `/` (Local) | **Desktop** | **100** | **100** | **100** | **100** | **0.3s** | **0.3s** | **20ms** | **0** | **545 KiB** |
 | **RC2 Optimized (`v1.1.0-rc2`)** `/` (Local) | **Mobile** | **95–98** | **100** | **100** | **100** | **1.0–1.3s** | **1.0–1.3s** | **170–240ms** | **0** | **505 KiB** |
 | **RC2 Optimized (`v1.1.0-rc2`)** `/projects/treasury-guard` | **Mobile** | **97** | **100** | **100** | **100** | **1.1s** | **1.1s** | **180ms** | **0** | **515 KiB** |
+| **RC3 Post-Activation Hardened (`v1.1.0-rc3`)** `/` (Local) | **Desktop** | **100** | **100** | **100** | **100** | **0.4s** | **0.4s** | **20ms** | **0** | **545 KiB** |
+| **RC3 Post-Activation Hardened (`v1.1.0-rc3`)** `/` (Local) | **Mobile** | **92** | **100** | **100** | **100** | **1.1s** | **1.1s** | **340ms** | **0** | **505 KiB** |
 
 ### Key Measured Improvements (RC1 → RC2)
 - **Home Mobile Performance:** `71` → **`95–98`** (`+24` to `+27` points)
@@ -38,15 +40,39 @@ All local runs measured against compiled production server (`next start`, `127.0
 4. **5-Tier Adaptive Performance Controller (`src/lib/cinematic/performance-controller.ts`):** Added `ultra`, `high`, `balanced`, `lite`, and `static` tiers with a zero-allocation `Float32Array(30)` P95 frame-time ring buffer, proactive downshift before stutter, 10s anti-oscillation hysteresis cooldown, gradual recovery on sustained stability, and single-context software-renderer detection (`SwiftShader`/`llvmpipe`).
 5. **Interaction-Driven Progressive WebGL Activation & Zero-Re-Render Scroll:** Initial paint renders the lightweight luminous Genesis visual (`0` WebGL contexts in idle background tabs); first engagement (`pointermove`, `pointerdown`, `touchstart`, `wheel`, `scroll`, `keydown`, or chapter click) activates Three.js seamlessly. Scroll updates WebGL, Audio, and the `scaleX` progress bar imperatively via refs instead of 60Hz React state updates.
 
-## 3. Stability, Memory & Regression Verification
+## 3. RC3 Post-Activation Interactive 3D vs Static Benchmarks & Forced-GC Memory Audit
 
-- **`npm run check`:** `tsc --noEmit` (`0` errors), `validate:content` (passed), `eslint` (`0` errors, `0` warnings), Vitest **`29 / 29` passed** across 5 suites (`security`, `content`, `cinematic`, `api-routes`, `oauth-and-db`).
-- **`npm run check:bundles`:** Passed (`18` JS chunks, `0` Zod client leaks, `0` budget violations).
+Post-activation profiling of RC2 on Intel Iris Plus Graphics 645 (Metal) exposed two bottlenecks: (1) a one-time `1,439ms` main-thread spike when crossing `progress > 0.05` (synchronous `LineBasicMaterial` + `InstancedMesh` shader compilation) and (2) prolonged `15–18 FPS` rendering on Retina integrated GPUs caused by a 10s downshift cooldown and 2× Retina DPR + 4× MSAA fill-rate pressure.
+
+RC3 resolves both via:
+- **4 shared custom GLSL shaders total** (`singularity`, `particle`, `arch-line`, `arch-glass` with merged 48-node `BufferGeometry`; zero `LineBasicMaterial`, zero `InstancedMesh` variant, zero `FogExp2`).
+- **Staggered 4-stage progressive construction** across isolated idle frames (`+28ms`, `+123ms`, `+218ms`, `+313ms`) with single-frame sub-visible PSO warm-up (zero `compileAsync` regression).
+- **Resolution-first `AdaptivePerformanceController`**: integrated GPU detection (`balanced` @ `1.0×` native CSS DPR ceiling), skipping redundant 4× MSAA on HiDPI (`>= 1.5×`) screens, `resolutionScale` DPR cut (`1.0 → 0.8`) BEFORE dropping visual tiers, asymmetric cooldowns (`1.2s` downshift / `10s` upshift), and 1-window severe-lag response.
+- **Deterministic disposal:** `scene.clear()`, `renderer.renderLists.dispose()`, `renderer.forceContextLoss()`, array/reference zeroing, and stale-closure fix in `LaboratoryCanvas`.
+
+### Interactive 3D vs Static Fallback Measurements (Controlled CDP Runs)
+
+| Profile & Mode | First-Interaction `<canvas>` | Activation Long Tasks | 5-Chapter Scroll Long Tasks | 5-Chapter Scroll FPS (Med / Mean) | Scroll P95 / P99 Frame | Dropped (>33ms) | Sustained Ch03 (3.5s) | Active Tier & DPR |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| **RC2 Desktop 3D** (Intel Iris 645, before) | 486ms | 780ms (`max 263ms`) | **1,666ms (`max 1,439ms`)** | 30.0 / 19.4 | 116.7 / 433.3ms | 42 | Stuck 15–18 FPS | `BALANCED` @ `1.4x` (`2015×1170`) |
+| **RC3 Desktop 3D** (Intel Iris 645, **live 3D**) | **357ms** | **0ms (`0` tasks)** | **0ms (`0` tasks)** | **59.9 / 60.2** | **16.8 / 16.8ms** | **0** | **60.2 FPS (`P95 16.7ms`, `0` drops)** | `BALANCED` @ `1.0x` (`1440×836`), 540 pts |
+| **RC3 Mobile 2× CPU** (**live 3D**, constrained) | **499ms** | 347ms (`max 147ms`) | 121ms (`21ms` blocking) | **59.9 / 58.0** (30/30 WebGL) | **16.8 / 16.8ms** | 2 | **30/30 WebGL / 60.1 rAF (`0` drops)** | `LITE` @ `0.85x → 0.70x` (`273×546`), 240 pts |
+| **RC3 Mobile 4× CPU** (extreme adaptive fallback) | 671ms | 1,159ms (`max 270ms`) | 2,399ms (`max 259ms`) | 59.9 / 40.9 | 66.7 / 200.0ms | 31 | 54.5 FPS (`P95 33.3ms`) | Auto-stepped to `STATIC` (2D SVG) |
+| **RC3 Mobile 4× CPU** (`prefers-reduced-motion` **static**) | N/A (0 KB 3D) | 303ms | 924ms (`max 123ms`) | 59.9 / 48.4 | 33.4 / 116.6ms | 14 | 49.8 FPS (`P95 33.3ms`) | `STATIC` (0 canvas, 2D SVG) |
+
+### Controlled 5-Cycle SPA Forced-GC Memory Stability Audit
+Using Next.js `<Link>` client-side navigations (`/` → `/projects` → `/projects/treasury-guard` → `/` with full 3D activation + Ch03 monolith mount each cycle) and double `HeapProfiler.collectGarbage` before every sample:
+- **Cycles 1 → 5:** `tgCanvas: 0`, `homeCanvas: 1`, `domNodes: 683` (**identical every cycle**), `jsEventListeners: 363` (**identical every cycle**), `consoleErrors: 0`, `consoleWarnings: 0`.
+- **Retained JS Heap (`JSHeapUsedSize`):** `5.52` → `5.96` → `6.13` → `6.29` → `6.35` → `6.41 MB` (asymptotic delta `+0.44 → +0.17 → +0.16 → +0.06 → +0.06 MB` from Next.js router cache warming — **zero WebGL, DOM, or listener leaks**).
+
+## 4. Regression & Security Verification
+
+- **`npm run check`:** `tsc --noEmit` (`0` errors), `validate:content` (passed), `eslint` (`0` errors, `0` warnings), Vitest **`30 / 30` passed** across 5 suites (`security`, `content`, `cinematic`, `api-routes`, `oauth-and-db`).
+- **`npm run check:bundles`:** Passed (`18` JS chunks, `0` Zod client leaks, `0` budget violations; lazy WebGL chunk `553.0 KB` raw / `137.7 KiB` gzipped).
 - **`npm audit --omit=dev`:** `0` production vulnerabilities.
-- **Repeated Navigation Memory Stability (Live Browser QA, 1440×900):** Executed 3 full round-trip navigation cycles (`/` → `/projects` → `/projects/treasury-guard` → `/projects` → `/projects/the-glass-between` → `/`). Observed **`0` console errors**, **`0` WebGL context-exhaustion warnings**, **`0` failed network requests**, clean `<canvas>` disposal & remount (`1` active canvas), and live verified tier progression (`balanced` → `lite` → `static` under constrained headless pacing).
+- **Authenticated Live Vercel Preview Verification (`vercel curl`, Deployment Protection intact):** Verified `HTTP/2 200`, full CSP, HSTS, COOP/CORP, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex`, and `/api/health` on `https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app`.
 
-## 4. Remaining Honest Limitations
+## 5. Remaining Honest Limitations
 
-- Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) testing have **not** yet been run on physical hardware—only local Chrome/Chromium desktop & emulated mobile have been measured so far.
-- The isolated Vercel Preview URL (`https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app`) remains protected by Vercel Deployment Protection (SSO) per security policy; live remote HTTPS testing against that preview awaits founder sign-in or `vercel login`.
-- Live end-to-end GitHub OAuth sign-in on `/studio` and Neon PostgreSQL `/api/contact` persistence require configuring separate production/staging env vars (independent of Treasury Guard's database).
+- Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) testing have **not** yet been run on physical hardware—only macOS Intel Iris Plus 645 Metal Chrome and 2×/4×-throttled mobile emulation have been measured.
+- Live end-to-end GitHub OAuth sign-in on `/studio` and Neon PostgreSQL `/api/contact` persistence require configuring separate production/staging env vars (strictly independent of Treasury Guard's database).

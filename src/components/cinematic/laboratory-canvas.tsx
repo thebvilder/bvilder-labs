@@ -44,6 +44,7 @@ export function LaboratoryCanvas({
 }: LaboratoryCanvasProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<LaboratoryWebGLEngine | null>(null);
+  const isVisibleRef = useRef<boolean>(isVisible);
   const draggingRef = useRef(false);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -81,7 +82,7 @@ export function LaboratoryCanvas({
     engineRef.current = engine;
 
     const handleVisibility = () => {
-      engine.setPaused(document.hidden || !isVisible);
+      engine.setPaused(document.hidden || !isVisibleRef.current);
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
@@ -103,6 +104,7 @@ export function LaboratoryCanvas({
   }, [blueprintMode]);
 
   useEffect(() => {
+    isVisibleRef.current = isVisible;
     engineRef.current?.setPaused(!isVisible || document.hidden);
   }, [isVisible]);
 

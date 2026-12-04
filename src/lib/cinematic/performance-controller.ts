@@ -6,6 +6,7 @@ export interface QualityProfile {
   networkNodeCount: number;
   targetFps: 30 | 60 | 0;
   maxDpr: number;
+  minDpr: number;
   antialias: boolean;
   enableNetworkLines: boolean;
   enableMonolithNodes: boolean;
@@ -25,18 +26,20 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     particleCount: 1200,
     networkNodeCount: 84,
     targetFps: 60,
-    maxDpr: 2,
+    maxDpr: 1.5,
+    minDpr: 1.0,
     antialias: true,
     enableNetworkLines: true,
     enableMonolithNodes: true,
   },
   high: {
     tier: "high",
-    particleCount: 1050,
-    networkNodeCount: 68,
+    particleCount: 960,
+    networkNodeCount: 64,
     targetFps: 60,
-    maxDpr: 1.75,
-    antialias: true,
+    maxDpr: 1.25,
+    minDpr: 0.9,
+    antialias: false,
     enableNetworkLines: true,
     enableMonolithNodes: true,
   },
@@ -45,8 +48,9 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     particleCount: 540,
     networkNodeCount: 44,
     targetFps: 60,
-    maxDpr: 1.4,
-    antialias: true,
+    maxDpr: 1.0,
+    minDpr: 0.75,
+    antialias: false,
     enableNetworkLines: true,
     enableMonolithNodes: true,
   },
@@ -55,7 +59,8 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     particleCount: 240,
     networkNodeCount: 24,
     targetFps: 30,
-    maxDpr: 1,
+    maxDpr: 0.85,
+    minDpr: 0.7,
     antialias: false,
     enableNetworkLines: false,
     enableMonolithNodes: false,
@@ -66,6 +71,7 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     networkNodeCount: 0,
     targetFps: 0,
     maxDpr: 1,
+    minDpr: 1,
     antialias: false,
     enableNetworkLines: false,
     enableMonolithNodes: false,
@@ -74,6 +80,9 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
 
 const SOFTWARE_RENDERER_PATTERN =
   /(swiftshader|llvmpipe|softpipe|software renderer|microsoft basic render|mesa offscreen)/i;
+
+const INTEGRATED_GPU_PATTERN =
+  /\bintel\b.*(iris|uhd|hd graphics|graphics\s*\d{3,4})/i;
 
 export interface HardwareCapabilities {
   viewportWidth: number;
@@ -89,6 +98,11 @@ export interface HardwareCapabilities {
 export function isSoftwareWebGLRenderer(rendererString?: string): boolean {
   if (!rendererString) return false;
   return SOFTWARE_RENDERER_PATTERN.test(rendererString);
+}
+
+export function isIntegratedGpuRenderer(rendererString?: string): boolean {
+  if (!rendererString) return false;
+  return INTEGRATED_GPU_PATTERN.test(rendererString);
 }
 
 /**
@@ -117,6 +131,12 @@ export function selectInitialQualityTier(caps: HardwareCapabilities): QualityTie
     return "balanced";
   }
 
+  // Integrated Intel GPUs on HiDPI laptops are fill-rate constrained; start in
+  // Balanced (1.0x DPR, 60 FPS target, full 5-chapter visual fidelity).
+  if (isIntegratedGpuRenderer(caps.rendererString)) {
+    return "balanced";
+  }
+
   if (cores >= 8 && mem >= 8 && caps.viewportWidth >= 1280) {
     return "ultra";
   }
@@ -134,17 +154,23 @@ export interface FrameBudgetMetrics {
   droppedFrames: number;
   tier: QualityTier;
   targetFps: 30 | 60 | 0;
+  resolutionScale: number;
   changed: boolean;
 }
 
 /**
- * Hysteresis-guarded adaptive performance controller.
- * Monitors P95 frame times and dropped frames inside a zero-allocation Float32Array ring buffer,
- * stepping down proactively before visible stutter and recovering gradually after sustained stability.
+ * Hysteresis-guarded adaptive performance controller with resolution-first scaling:
+ * - Zero-allocation Float32Array(30) ring buffer computes rolling P95 frame time.
+ * - First reduces framebuffer resolutionScale (1.0 -> 0.8) to cut fill-rate load by ~36%
+ *   before sacrificing visual features (particles, network lines, monolith nodes).
+ * - Asymmetric cooldowns: fast downshift (1.2s cooldown; 1-window emergency step on severe lag)
+ *   so integrated GPUs never remain stuck at 15-18 FPS, paired with conservative recovery
+ *   (10s cooldown + 8 consecutive healthy windows) to eliminate oscillation.
  */
 export class AdaptivePerformanceController {
-  private readonly maxTierIndex: number;
+  private maxTierIndex: number;
   private currentTierIndex: number;
+  private resolutionScale = 1.0;
   private readonly frameRing = new Float32Array(30);
   private readonly sortedScratch = new Float32Array(30);
   private sampleCount = 0;
@@ -153,7 +179,8 @@ export class AdaptivePerformanceController {
   private windowDroppedFrames = 0;
   private slowWindowStreak = 0;
   private stableWindowStreak = 0;
-  private cooldownUntilMs = 0;
+  private downshiftCooldownUntilMs = 0;
+  private upshiftCooldownUntilMs = 0;
 
   constructor(initialTier: QualityTier) {
     const idx = TIER_ORDER.indexOf(initialTier);
@@ -162,9 +189,40 @@ export class AdaptivePerformanceController {
     this.currentTierIndex = safeIdx;
   }
 
+  /**
+   * Tightens the runtime quality ceiling once the single WebGL context reveals
+   * an integrated GPU (avoids spawning a second probe context).
+   */
+  public clampMaxTier(ceiling: QualityTier): boolean {
+    const ceilingIdx = TIER_ORDER.indexOf(ceiling);
+    if (ceilingIdx < 0) return false;
+    if (ceilingIdx > this.maxTierIndex) {
+      this.maxTierIndex = ceilingIdx;
+    }
+    if (ceilingIdx > this.currentTierIndex) {
+      this.currentTierIndex = ceilingIdx;
+      this.resolutionScale = 1.0;
+      this.sampleCount = 0;
+      this.ringCursor = 0;
+      return true;
+    }
+    return false;
+  }
+
   public getProfile(): QualityProfile {
     const tier = TIER_ORDER[this.currentTierIndex] ?? "static";
     return QUALITY_PROFILES[tier];
+  }
+
+  public getResolutionScale(): number {
+    return this.resolutionScale;
+  }
+
+  public computeEffectiveDpr(devicePixelRatio: number): number {
+    const profile = this.getProfile();
+    if (profile.tier === "static") return 1;
+    const scaled = Math.min(devicePixelRatio, profile.maxDpr) * this.resolutionScale;
+    return Number(Math.max(profile.minDpr, Math.min(profile.maxDpr, scaled)).toFixed(2));
   }
 
   public getDroppedFrames(): number {
@@ -198,6 +256,7 @@ export class AdaptivePerformanceController {
         droppedFrames: this.totalDroppedFrames,
         tier: profile.tier,
         targetFps: profile.targetFps,
+        resolutionScale: this.resolutionScale,
         changed: false,
       };
     }
@@ -209,7 +268,7 @@ export class AdaptivePerformanceController {
       this.sortedScratch[i] = v;
     }
 
-    // Insertion sort on small <=45 window (zero heap allocations)
+    // Insertion sort on <=30 samples (zero heap allocations)
     for (let i = 1; i < this.sampleCount; i++) {
       const key = this.sortedScratch[i];
       let j = i - 1;
@@ -231,33 +290,65 @@ export class AdaptivePerformanceController {
 
     let changed = false;
 
-    if (nowMs >= this.cooldownUntilMs && this.sampleCount >= 12) {
-      const degraded = p95FrameMs > targetMs * 1.45 || this.windowDroppedFrames >= 4;
-      const healthy = p95FrameMs < targetMs * 0.92 && this.windowDroppedFrames === 0;
+    if (this.sampleCount >= 8) {
+      const severe =
+        p95FrameMs > targetMs * 2.1 ||
+        fps < Math.round(profile.targetFps * 0.48);
+      const degraded =
+        severe ||
+        p95FrameMs > targetMs * 1.45 ||
+        this.windowDroppedFrames >= 3;
+      const healthy =
+        p95FrameMs < targetMs * 0.95 && this.windowDroppedFrames === 0;
 
-      if (degraded) {
+      if (degraded && nowMs >= this.downshiftCooldownUntilMs) {
         this.slowWindowStreak++;
         this.stableWindowStreak = 0;
-        if (this.slowWindowStreak >= 3 && this.currentTierIndex < TIER_ORDER.length - 1) {
-          this.currentTierIndex++;
-          this.slowWindowStreak = 0;
-          this.cooldownUntilMs = nowMs + 10_000;
-          this.sampleCount = 0;
-          this.ringCursor = 0;
-          changed = true;
+        const requiredStreak = severe ? 1 : 2;
+
+        if (this.slowWindowStreak >= requiredStreak) {
+          // Optimize framebuffer resolution FIRST before sacrificing visual tier fidelity
+          if (this.resolutionScale > 0.82 && profile.maxDpr > profile.minDpr) {
+            this.resolutionScale = 0.8;
+            this.slowWindowStreak = 0;
+            this.downshiftCooldownUntilMs = nowMs + 1_200;
+            this.upshiftCooldownUntilMs = nowMs + 10_000;
+            this.sampleCount = 0;
+            this.ringCursor = 0;
+            changed = true;
+          } else if (this.currentTierIndex < TIER_ORDER.length - 1) {
+            this.currentTierIndex++;
+            this.resolutionScale = 1.0;
+            this.slowWindowStreak = 0;
+            this.downshiftCooldownUntilMs = nowMs + 1_200;
+            this.upshiftCooldownUntilMs = nowMs + 10_000;
+            this.sampleCount = 0;
+            this.ringCursor = 0;
+            changed = true;
+          }
         }
-      } else if (healthy) {
+      } else if (healthy && nowMs >= this.upshiftCooldownUntilMs) {
         this.stableWindowStreak++;
         this.slowWindowStreak = 0;
-        if (this.stableWindowStreak >= 8 && this.currentTierIndex > this.maxTierIndex) {
-          this.currentTierIndex--;
-          this.stableWindowStreak = 0;
-          this.cooldownUntilMs = nowMs + 12_000;
-          this.sampleCount = 0;
-          this.ringCursor = 0;
-          changed = true;
+        if (this.stableWindowStreak >= 8) {
+          if (this.resolutionScale < 0.99) {
+            this.resolutionScale = 1.0;
+            this.stableWindowStreak = 0;
+            this.upshiftCooldownUntilMs = nowMs + 10_000;
+            this.sampleCount = 0;
+            this.ringCursor = 0;
+            changed = true;
+          } else if (this.currentTierIndex > this.maxTierIndex) {
+            this.currentTierIndex--;
+            this.resolutionScale = 1.0;
+            this.stableWindowStreak = 0;
+            this.upshiftCooldownUntilMs = nowMs + 12_000;
+            this.sampleCount = 0;
+            this.ringCursor = 0;
+            changed = true;
+          }
         }
-      } else {
+      } else if (!degraded) {
         this.slowWindowStreak = Math.max(0, this.slowWindowStreak - 1);
       }
     }
@@ -271,13 +362,15 @@ export class AdaptivePerformanceController {
       droppedFrames: this.totalDroppedFrames,
       tier: nextProfile.tier,
       targetFps: nextProfile.targetFps,
+      resolutionScale: this.resolutionScale,
       changed,
     };
   }
 }
 
 /**
- * Lightweight 1ms browser capability probe executed BEFORE dynamically importing Three.js.
+ * Lightweight 1ms browser capability probe (optional helper; single-context engine
+ * performs its own renderer check directly on the active WebGLRenderer).
  */
 export function probeBrowserHardwareCapabilities(): HardwareCapabilities {
   if (typeof window === "undefined") {

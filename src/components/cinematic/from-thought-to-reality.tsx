@@ -745,6 +745,10 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
                 <dd className="uppercase">{telemetry?.qualityTier ?? webglTier}</dd>
               </div>
               <div className="flex justify-between">
+                <dt className="text-[var(--color-ivory-subtle)]">DPR</dt>
+                <dd>{telemetry ? `${telemetry.effectiveDpr}x` : "—"}</dd>
+              </div>
+              <div className="flex justify-between">
                 <dt className="text-[var(--color-ivory-subtle)]">FPS / TARGET</dt>
                 <dd>
                   {telemetry?.fps ?? "—"} / {telemetry?.targetFps ?? "—"}

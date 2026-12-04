@@ -7,6 +7,7 @@ import {
 } from "@/lib/cinematic/chapters";
 import {
   AdaptivePerformanceController,
+  isIntegratedGpuRenderer,
   isSoftwareWebGLRenderer,
   selectInitialQualityTier,
 } from "@/lib/cinematic/performance-controller";
@@ -52,7 +53,7 @@ describe("Cinematic narrative storyboard & 5-tier adaptive performance controlle
     expect(computeChapterWeights(2.5).activeChapterIndex).toBe(4);
   });
 
-  it("selects all 5 tiers honestly based on runtime hardware capabilities", () => {
+  it("selects all 5 tiers honestly based on runtime hardware & GPU capabilities", () => {
     expect(
       selectInitialQualityTier({
         viewportWidth: 1440,
@@ -73,9 +74,22 @@ describe("Cinematic narrative storyboard & 5-tier adaptive performance controlle
         deviceMemoryGb: 8,
         prefersReducedMotion: false,
         webglSupported: true,
-        rendererString: "Intel Iris Plus",
+        rendererString: "AMD Radeon Pro 5500M",
       })
     ).toBe("high");
+
+    // Integrated Intel GPUs start in balanced (1.0x native CSS DPR, 60 FPS target)
+    expect(
+      selectInitialQualityTier({
+        viewportWidth: 1440,
+        hardwareConcurrency: 8,
+        devicePixelRatio: 2,
+        deviceMemoryGb: 8,
+        prefersReducedMotion: false,
+        webglSupported: true,
+        rendererString: "ANGLE (Intel, ANGLE Metal Renderer: Intel(R) Iris(TM) Plus Graphics 645)",
+      })
+    ).toBe("balanced");
 
     expect(
       selectInitialQualityTier({
@@ -115,54 +129,65 @@ describe("Cinematic narrative storyboard & 5-tier adaptive performance controlle
       true
     );
     expect(isSoftwareWebGLRenderer("Apple M2 GPU")).toBe(false);
+    expect(
+      isIntegratedGpuRenderer("ANGLE (Intel, ANGLE Metal Renderer: Intel(R) Iris(TM) Plus Graphics 645)")
+    ).toBe(true);
+    expect(isIntegratedGpuRenderer("Apple M3 Pro")).toBe(false);
   });
 
-  it("scales profile counts & target FPS via detectQualityProfile helper", () => {
+  it("scales profile counts, fill-rate DPR caps & target FPS via detectQualityProfile helper", () => {
     const liteMobile = detectQualityProfile(390, 4, 3);
     expect(liteMobile.tier).toBe("lite");
     expect(liteMobile.targetFps).toBe(30);
-    expect(liteMobile.maxDpr).toBe(1);
+    expect(liteMobile.maxDpr).toBe(0.85);
 
     const desktop = detectQualityProfile(1440, 8, 2);
     expect(desktop.tier).toBe("ultra");
     expect(desktop.targetFps).toBe(60);
-    expect(desktop.maxDpr).toBe(2);
+    expect(desktop.maxDpr).toBe(1.5);
   });
 
-  it("downshifts proactively on sustained P95 degradation, enforces cooldown, and recovers gradually", () => {
+  it("optimizes framebuffer resolutionScale FIRST before cutting visual tier, responds rapidly to severe lag, and recovers conservatively", () => {
     const controller = new AdaptivePerformanceController("high");
     expect(controller.getProfile().tier).toBe("high");
+    expect(controller.computeEffectiveDpr(2)).toBe(1.25);
 
-    // Simulate 3 degraded evaluation windows (frame times ~34ms on a 60 FPS / 16.6ms budget)
+    // 1. Severe lag (~55ms / ~18 FPS on 60 FPS budget) triggers immediate 1-window resolution cut FIRST
     let t = 1000;
-    for (let win = 0; win < 3; win++) {
-      for (let f = 0; f < 15; f++) {
-        controller.recordFrame(34);
-      }
-      t += 1000;
-      const metrics = controller.evaluate(t);
-      if (win < 2) {
-        expect(metrics.changed).toBe(false);
-      } else {
-        expect(metrics.changed).toBe(true);
-        expect(metrics.tier).toBe("balanced");
-      }
+    for (let f = 0; f < 10; f++) {
+      controller.recordFrame(55);
     }
+    const resStep = controller.evaluate(t);
+    expect(resStep.changed).toBe(true);
+    expect(resStep.tier).toBe("high"); // Visual fidelity preserved first!
+    expect(resStep.resolutionScale).toBe(0.8);
+    expect(controller.computeEffectiveDpr(2)).toBe(1.0);
 
-    // During 10s hysteresis cooldown, even slow frames must not oscillate immediately
-    for (let f = 0; f < 15; f++) {
-      controller.recordFrame(40);
+    // 2. If still severely lagging after 1.2s downshift cooldown, drop tier to "balanced"
+    t += 1300;
+    for (let f = 0; f < 10; f++) {
+      controller.recordFrame(55);
     }
-    expect(controller.evaluate(t + 2000).tier).toBe("balanced");
+    const tierStep = controller.evaluate(t);
+    expect(tierStep.changed).toBe(true);
+    expect(tierStep.tier).toBe("balanced");
+    expect(tierStep.resolutionScale).toBe(1.0);
 
-    // After cooldown + 8 consecutive healthy windows (~12ms frames), recover one tier back to "high"
-    t += 11_000;
+    // 3. During 10s upshift cooldown, healthy frames must NOT oscillate prematurely
+    t += 2000;
+    for (let f = 0; f < 12; f++) {
+      controller.recordFrame(12);
+    }
+    expect(controller.evaluate(t).tier).toBe("balanced");
+
+    // 4. After upshift cooldown + 8 consecutive healthy windows, recover back to "high"
+    t += 10_500;
     let recovered = false;
     for (let win = 0; win < 9; win++) {
-      for (let f = 0; f < 15; f++) {
+      for (let f = 0; f < 12; f++) {
         controller.recordFrame(12);
       }
-      t += 1000;
+      t += 600;
       const metrics = controller.evaluate(t);
       if (metrics.changed && metrics.tier === "high") {
         recovered = true;
@@ -170,5 +195,12 @@ describe("Cinematic narrative storyboard & 5-tier adaptive performance controlle
     }
     expect(recovered).toBe(true);
     expect(controller.getProfile().tier).toBe("high");
+  });
+
+  it("clamps initial ceiling cleanly when single-context probe reveals an integrated GPU", () => {
+    const controller = new AdaptivePerformanceController("ultra");
+    expect(controller.clampMaxTier("balanced")).toBe(true);
+    expect(controller.getProfile().tier).toBe("balanced");
+    expect(controller.computeEffectiveDpr(2)).toBe(1.0);
   });
 });

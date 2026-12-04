@@ -136,27 +136,16 @@ export const SINGULARITY_FRAGMENT_SHADER = /* glsl */ `
 
 /**
  * Lightweight analytical architectural glass/metallic shader.
- * Replaces heavy PBR MeshStandardMaterial (~2,000 lines GLSL + 4 dynamic lights)
- * with a ~25-line Fresnel metallic glass shader that compiles in <3ms.
+ * Shared across all 4 glass plates and merged monolith nodes (single WebGL program).
  */
 export const ARCH_GLASS_VERTEX_SHADER = /* glsl */ `
   varying vec3 vNormalView;
   varying vec3 vViewPos;
 
   void main() {
-    vec4 mvPos = vec4(position, 1.0);
-    #ifdef USE_INSTANCING
-      mvPos = instanceMatrix * mvPos;
-    #endif
-    mvPos = modelViewMatrix * mvPos;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vViewPos = -mvPos.xyz;
-
-    vec3 transformedNormal = normal;
-    #ifdef USE_INSTANCING
-      transformedNormal = mat3(instanceMatrix) * transformedNormal;
-    #endif
-    vNormalView = normalize(normalMatrix * transformedNormal);
-
+    vNormalView = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -186,5 +175,25 @@ export const ARCH_GLASS_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 col = uBaseColor + vec3(0.14) * diff + accent * (fresnel * (0.45 + uFocus * 0.55));
     gl_FragColor = vec4(col, clamp(uOpacity, 0.0, 0.95));
+  }
+`;
+
+/**
+ * Minimal custom line shader (~12 lines) shared across network connections,
+ * monolith wireframes, and vertical conduits. Eliminates Three.js LineBasicMaterial
+ * built-in fog/clipping shader chunks to prevent Metal/WebGL PSO compile stalls.
+ */
+export const ARCH_LINE_VERTEX_SHADER = /* glsl */ `
+  void main() {
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+export const ARCH_LINE_FRAGMENT_SHADER = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+
+  void main() {
+    gl_FragColor = vec4(uColor, uOpacity);
   }
 `;
