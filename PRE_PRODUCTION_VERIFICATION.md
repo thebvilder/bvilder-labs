@@ -67,12 +67,17 @@ Using Next.js `<Link>` client-side navigations (`/` → `/projects` → `/projec
 
 ## 4. Regression & Security Verification
 
-- **`npm run check`:** `tsc --noEmit` (`0` errors), `validate:content` (passed), `eslint` (`0` errors, `0` warnings), Vitest **`30 / 30` passed** across 5 suites (`security`, `content`, `cinematic`, `api-routes`, `oauth-and-db`).
-- **`npm run check:bundles`:** Passed (`18` JS chunks, `0` Zod client leaks, `0` budget violations; lazy WebGL chunk `553.0 KB` raw / `137.7 KiB` gzipped).
+- **`npm run check`:** `tsc --noEmit` (`0` errors), `validate:content` (passed: 3 projects, 3 research, 3 experiments, 5 journal entries), `eslint` (`0` errors, `0` warnings), Vitest **`35 / 35` passed** across 5 suites (`security`, `content`, `cinematic`, `api-routes`, `oauth-and-db`).
+- **`npm run check:bundles`:** Passed (`0` Zod client leaks, `0` budget violations; lazy WebGL chunk `<= 580 KB`).
 - **`npm audit --omit=dev`:** `0` production vulnerabilities.
-- **Authenticated Live Vercel Preview Verification (`vercel curl`, Deployment Protection intact):** Verified `HTTP/2 200`, full CSP, HSTS, COOP/CORP, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex`, and `/api/health` on `https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app`.
+- **Authenticated Live Vercel Preview Verification (`vercel curl` + live browser, Deployment Protection intact):**
+  - Verified `HTTP/2 200`, full CSP, HSTS, COOP/CORP, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex`, and `/api/health` (`persistenceMode: "neon-postgresql"`) on `https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app`.
+  - **Live Interactive Owner GitHub OAuth Verified:** Confirmed `studio.auth_success` for `@thebvilder` (`2026-12-04T21:32:16Z`, `dpl_9tjsq3GDdrDwWJah7PUkgHYQPoYo`) with full Editorial Desk access; verified `POST /api/auth/logout` same-origin enforcement (`403` cross-origin, `200` clearing `bvilder_studio_session` with `Max-Age=0; Secure; HttpOnly; SameSite=lax`) and immediate `401` on subsequent `/api/studio/content` requests.
+  - **Hardened Git-Backed `/studio` Persistence:** Direct writes to `main`/`master` are hard-blocked (`HTTP 403`), hosted deployments without `GITHUB_CONTENT_TOKEN` fail closed cleanly (`HTTP 503`), and non-`main` Git-backed branches support live read-after-write and draft-only deletion (`DELETE /api/studio/content`).
+  - **Preview Env Var Hygiene:** Removed unused mistyped key `Ov23liSyLe0VEIFoiIVQ`; all 6 active Preview variables verified scoped strictly to Preview while Production (`main`) remains completely untouched (`content-repository-only`, `Fail-Closed Mode Active`).
 
 ## 5. Remaining Honest Limitations
 
 - Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) testing have **not** yet been run on physical hardware—only macOS Intel Iris Plus 645 Metal Chrome and 2×/4×-throttled mobile emulation have been measured.
-- Live end-to-end GitHub OAuth sign-in on `/studio` and Neon PostgreSQL `/api/contact` persistence require configuring separate production/staging env vars (strictly independent of Treasury Guard's database).
+- Live hosted cross-deployment GitHub Contents API draft save/delete testing requires provisioning a least-privilege fine-grained PAT (`GITHUB_CONTENT_TOKEN`, scoped exclusively to `Contents: Read & Write` on `thebvilder/bvilder-labs`) targeting a non-`main` branch (`GITHUB_CONTENT_BRANCH=feature/cinematic-experience`).
+- Production Neon DB, Production GitHub OAuth App (`BVILDER LABS Studio (Production)`), commercial hosting tier choice, and `bvilderlabs.com` purchase await explicit founder approval before merging PR #1.

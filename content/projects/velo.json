@@ -1,0 +1,138 @@
+{
+  "slug": "velo",
+  "name": "VELO",
+  "tagline": "Own the Art. Shape the Culture.",
+  "summary": "Cultural value infrastructure enabling independent artists to monetize original creative works directly through permanent personal access, time-limited rentals, and limited-edition licensed digital collectibles with collector perks.",
+  "categories": ["Creative Technology", "Software", "Fintech"],
+  "classification": "In Development",
+  "status": "In Development",
+  "statusDetail": "Sandbox MVP verified (Milestones 0–5)",
+  "publicationStatus": "published",
+  "featured": false,
+  "releaseDate": "2026-12-04",
+  "links": {},
+  "problem": "Independent artists rely heavily on low-margin streaming payouts and opaque algorithmic feeds that separate viral reach from durable supporter ownership, while existing direct-monetization tools often blur licensing rights or introduce speculative crypto complexity.",
+  "targetUsers": [
+    "Independent artists releasing original creative works (starting with music, extensible to film, photography, and visual art)",
+    "Direct supporters seeking permanent personal access, time-limited rentals, or sequentially numbered licensed digital editions with collector perks",
+    "Platform operators requiring strict rights declarations, immutable minor-unit earnings accounting, and auditable moderation controls"
+  ],
+  "solution": [
+    "Three explicit direct-access offer structures: Permanent Personal Access, auto-expiring Time-Limited Rentals (e.g., 48h/7d enforced server-side), and strictly capped, sequentially numbered Limited-Edition Licensed Digital Collectibles (#001/050) with artist-defined collector perks.",
+    "Eleven-domain Python 3 modular monolith backed by a PostgreSQL-portable 24-entity relational schema (SQLite 3.43.2 WAL in sandbox) and a mobile-first HTML5/CSS/ES6 frontend implementing the full 14-step acceptance journey from artist onboarding to Collector Vault and Admin Console.",
+    "Non-negotiable Licensing & Ownership Clarity enforced across Release Detail, Checkout, Collector Vault, and mandatory Artist Rights Declarations before any listing can publish.",
+    "Security-hardened transactional pipeline: PBKDF2-HMAC-SHA256 (600,000 iterations), DB-hashed sessions, CSRF, RBAC, magic-byte + Pillow re-encoding + malware-hook upload validation, HMAC-SHA256 signed payment webhooks with replay protection and idempotency, atomic oversell guards, integer minor-unit earnings ledger, and short-lived HMAC-signed private media URLs."
+  ],
+  "simulationBoundaryNotice": "SANDBOX MVP NOTICE: VELO is a fully functional, security-hardened Sandbox MVP (Milestones 0–5 complete and verified locally). It is NOT a commercially launched live-money platform. Payments currently run through SandboxTestPaymentProvider with signed test webhooks, seeded demo data is badged DEMO CATALOGUE, and real money payouts remain disabled until external payment provider onboarding, managed PostgreSQL, S3/R2 private storage, ClamAV scanning, transactional email, and legal counsel review are completed.",
+  "screenshots": [],
+  "architecture": {
+    "overview": "Zero-external-dependency Python 3 modular monolith with 11 strict domain boundaries, PostgreSQL-portable 24-entity SQL schema, private vs. public media isolation, and provider-independent payment/webhook architecture.",
+    "layers": [
+      {
+        "layer": "1. Web & Security Middleware (velo/web)",
+        "components": ["Security headers, rate limiter, CSRF & DB-hashed session middleware", "HTML page renderer & REST JSON API router", "Signed private media stream/download gate (Cache-Control: no-store)"],
+        "boundaryNote": "Private master files are never exposed via static paths; every private stream/download verifies session user, active non-expired DB entitlement, and short-lived HMAC token (TTL 120s)."
+      },
+      {
+        "layer": "2. Identity, Artists & Media Domains",
+        "components": ["PBKDF2-HMAC-SHA256 (600k iterations) + RBAC (supporter, artist, admin)", "Artist onboarding, profile & verification lifecycle", "Magic-byte + Pillow EXIF/polyglot stripping + EICAR scan hook + public/private storage split"],
+        "boundaryNote": "Privilege escalation is structurally blocked—public signup cannot assign admin; IDOR checks enforce artist ownership across Studio endpoints."
+      },
+      {
+        "layer": "3. Marketplace, Listings & Rights Governance",
+        "components": ["Discovery search, category/genre filters & live edition availability", "Guided 8-step release creator (permanent, timed rental, limited edition + perks)", "Mandatory Artist Rights Declaration gate before publishing"],
+        "boundaryNote": "Explicitly discloses that purchasing access does not transfer copyright, IP ownership, publishing rights, or music royalties."
+      },
+      {
+        "layer": "4. Transactional Payments, Entitlements, Ledger & Admin",
+        "components": ["Provider-independent PaymentProvider & SandboxTestPaymentProvider", "HMAC-SHA256 webhook verification with replay window & idempotent payment_events", "Atomic BEGIN IMMEDIATE edition oversell guard, integer minor-unit earnings_ledger & append-only audit_logs"],
+        "boundaryNote": "Browser checkout redirects never grant access; only verified server-to-server webhook events transition orders to paid and issue entitlements."
+      }
+    ]
+  },
+  "technologies": [
+    { "name": "Python 3 Modular Monolith", "role": "11-domain backend architecture with zero external runtime framework bloat" },
+    { "name": "SQLite 3.43 (PG-Portable)", "role": "24-entity relational schema with WAL, foreign keys, atomic transactions, and integer minor-unit money" },
+    { "name": "Pillow", "role": "Server-side image validation and re-encoding to strip EXIF and polyglot payloads" },
+    { "name": "Semantic HTML5 / CSS / ES6", "role": "Mobile-first editorial UI across Marketplace, Artist Studio, Collector Vault, and Admin Console" },
+    { "name": "Docker & Procfile", "role": "Containerized deployment packaging prepared for cloud hosting cutover" }
+  ],
+  "engineeringDecisions": [
+    {
+      "decision": "Store all monetary values strictly as integer minor currency units with ISO-4217 codes and an append-only earnings ledger",
+      "rationale": "Eliminates floating-point rounding bugs and establishes audit-grade commission and refund accounting from Milestone 1."
+    },
+    {
+      "decision": "Build a provider-independent PaymentProvider interface with server-signed HMAC webhooks rather than trusting client checkout redirects",
+      "rationale": "Prevents entitlement spoofing and allows clean migration from SandboxTestPaymentProvider to Stripe Connect or Paystack without rewriting domain logic."
+    },
+    {
+      "decision": "Explicitly exclude crypto wallets, token issuance, secondary resale, and fractional royalties from MVP scope",
+      "rationale": "Keeps collector licensing legally transparent and focused on direct artist-to-supporter cultural value."
+    }
+  ],
+  "challengesAndLessons": [
+    "Live responsive browser QA caught a signed-in mobile header overflow at 390×844 and stale document.title state during SPA transitions; both were fixed and re-verified with zero horizontal overflow and zero console/network errors."
+  ],
+  "outcomesAndMetrics": [
+    {
+      "label": "MVP Milestones",
+      "value": "Milestones 0–5 Complete",
+      "note": "Full 14-step acceptance journey implemented and verified in sandbox environment."
+    },
+    {
+      "label": "Automated Test Suite",
+      "value": "16 / 16 Passing",
+      "note": "Covers auth/RBAC, Artist Studio & IDOR, media security, HMAC webhooks, edition oversell guards, entitlements/rentals, admin audit logs, and full E2E journey."
+    },
+    {
+      "label": "Live Browser QA",
+      "value": "0 Errors (1440px & 390px)",
+      "note": "Verified in live Chromium across Desktop (1440×900) and Mobile (390×844) with zero console or network errors."
+    }
+  ],
+  "distributionStrategy": "Complete external production infrastructure onboarding (managed PostgreSQL, S3/R2 private object storage, regulated payment provider, antivirus scanning, transactional email, and legal counsel review) before controlled early-access onboarding for independent artists.",
+  "timeline": [
+    {
+      "date": "2026-12-04",
+      "milestone": "Sandbox Production-Oriented MVP verified (Milestones 0–5)",
+      "details": "Completed all 11 modular monolith domains, 24-entity relational schema, 10 core architecture/security/schema/design docs, 16/16 passing automated tests, and desktop/mobile live browser QA. External live-money and cloud storage integrations remain pre-launch dependencies."
+    }
+  ],
+  "verification": {
+    "summary": "Verified locally via scripts/build_check.py (16/16 automated tests across auth, RBAC, media security, HMAC webhooks, atomic edition guards, Vault entitlements, admin audit, and 14-step E2E journey) plus live Desktop and Mobile Chromium QA. External commercial infrastructure remains unprovisioned.",
+    "items": [
+      {
+        "boundary": "Automated Unit, Security & 14-Step E2E Tests",
+        "evidence": "16/16 automated tests passing via scripts/build_check.py covering PBKDF2/RBAC, IDOR, magic-byte/EICAR upload validation, signed webhooks, atomic oversell guards, and immutable ledger.",
+        "status": "verified"
+      },
+      {
+        "boundary": "Responsive Browser QA (Desktop 1440×900 & Mobile 390×844)",
+        "evidence": "Verified live Chromium flows with 0 console/network errors; resolved mobile signed-in header overflow and SPA document.title sync.",
+        "status": "verified"
+      },
+      {
+        "boundary": "Commercial Live-Money & Cloud Production Infrastructure",
+        "evidence": "Pending external Stripe Connect / Paystack onboarding, managed PostgreSQL, S3/R2 private storage, ClamAV scanning, transactional email, and legal counsel review.",
+        "status": "pending"
+      }
+    ]
+  },
+  "limitations": [
+    "Currently a local Sandbox MVP—not yet hosted publicly or enabled for live-money transactions or artist payouts.",
+    "Uses SQLite 3.43.2 and local private storage in sandbox; requires managed PostgreSQL and S3/R2 private object storage before commercial launch.",
+    "Requires regulated payment provider onboarding (Stripe Connect / Paystack), ClamAV scanning, transactional email, and legal counsel sign-off on Terms, Collector License, Artist Warranty, DMCA, and Privacy Policy."
+  ],
+  "nonClaims": [
+    "Not a commercially launched live-money platform—does not process real customer funds or payouts yet.",
+    "Purchasing access on VELO does not transfer copyright, intellectual property ownership, publishing rights, or music royalties.",
+    "Does not issue crypto tokens, NFTs, secondary resale markets, or financial investment products.",
+    "Does not claim live paying users, commercial revenue, or artist roster commitments."
+  ],
+  "futurePlans": [
+    "Provision managed PostgreSQL, S3/R2 private object storage with native pre-signed URLs, ClamAV scanning, and transactional email.",
+    "Integrate regulated payment provider (Stripe Connect or Paystack) and complete legal counsel review of collector license and rights terms.",
+    "Deploy public staging environment and onboard initial cohort of independent artists."
+  ]
+}

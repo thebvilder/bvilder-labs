@@ -52,15 +52,28 @@ describe("Content repository & factual accuracy", () => {
     expect(tg?.competition?.organizer).toBe("CoinGecko API & Superteam");
   });
 
-  it("includes THE GLASS BETWEEN in honest In Development status without premature completion claims", async () => {
+  it("includes THE GLASS BETWEEN with verified Track C production milestones and honest pre-publish boundary", async () => {
     const glass = await getProjectBySlug("the-glass-between");
     expect(glass).not.toBeNull();
     expect(glass?.name).toBe("THE GLASS BETWEEN");
     expect(glass?.status).toBe("In Development");
     expect(glass?.competition?.name).toBe("Raenest Global Bounty");
-    expect(glass?.screenshots).toHaveLength(0);
+    expect(glass?.competition?.track).toBe("Track C — Animation");
     const nonClaims = (glass?.nonClaims ?? []).join(" ").toLowerCase();
-    expect(nonClaims).toContain("not yet completed or submitted");
+    expect(nonClaims).toContain("not yet publicly posted or submitted");
+    expect(nonClaims).toContain("bounty award");
+  });
+
+  it("includes VELO in honest In Development Sandbox MVP status without invented live-money claims", async () => {
+    const velo = await getProjectBySlug("velo");
+    expect(velo).not.toBeNull();
+    expect(velo?.name).toBe("VELO");
+    expect(velo?.tagline).toBe("Own the Art. Shape the Culture.");
+    expect(velo?.status).toBe("In Development");
+    const nonClaims = (velo?.nonClaims ?? []).join(" ").toLowerCase();
+    expect(nonClaims).toContain("live-money platform");
+    expect(nonClaims).toContain("copyright");
+    expect(nonClaims).toContain("crypto tokens");
   });
 
   it("rejects unsafe screenshot paths or javascript URLs in schema validation", () => {

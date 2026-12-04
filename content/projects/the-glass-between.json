@@ -2,18 +2,19 @@
   "slug": "the-glass-between",
   "name": "THE GLASS BETWEEN",
   "tagline": "Cinematic financial clarity for independent creatives.",
-  "summary": "An original cinematic animated explainer in production for the Raenest Global Bounty, illustrating how international financial and stablecoin tools help an independent creative manage everyday obligations.",
+  "summary": "An original 83-second 2D animated film for the Raenest Global Bounty (Track C — Animation), following independent Nigerian illustrator Tobi through genuine, privacy-masked Raenest cross-border stablecoin workflows.",
   "categories": ["Creative Technology", "Fintech", "AI"],
-  "classification": "In Development",
+  "classification": "Hackathon Project",
   "status": "In Development",
-  "statusDetail": "In production · Raenest Global Bounty",
+  "statusDetail": "Production complete · Submission pack ready (Track C)",
   "publicationStatus": "published",
   "featured": false,
   "releaseDate": "2026-12-04",
   "competition": {
     "name": "Raenest Global Bounty",
-    "track": "Cinematic Animated Explainer & Financial Product Education",
-    "resultStatus": "Active production — not yet completed or submitted"
+    "organizer": "Raenest & Superteam Nigeria",
+    "track": "Track C — Animation",
+    "resultStatus": "Production & QA complete (95/100 internal rubric) — awaiting final human watch-through and public posting"
   },
   "links": {},
   "problem": "Cross-border financial and stablecoin features are often explained through dry feature checklists or jargon-heavy walkthroughs that fail to connect with independent creatives trying to receive international payments, handle currency friction, and meet everyday financial obligations.",
@@ -23,71 +24,81 @@
     "Audiences evaluating cross-border accounts and stablecoin settlement in everyday workflows"
   ],
   "solution": [
-    "Original cinematic narrative ('THE GLASS BETWEEN') framing cross-border payment friction as a tangible visual metaphor that resolves into practical financial control.",
-    "AI-assisted animation and visual production pipeline combined with human creative direction, pacing, and sound design for crisp editorial quality.",
-    "Accurate, plain-language education around Raenest's international financial and stablecoin capabilities tied directly to realistic everyday obligations.",
-    "Structured digital distribution and customer acquisition framing designed for organic social discovery across X, YouTube, and LinkedIn."
+    "Original 83.0-second (1,992-frame @ 24 FPS) 10-scene animated film ('THE GLASS BETWEEN') following Tobi, an independent Nigerian illustrator supporting his sister's architecture studies as a pane of dusk glass dissolves into a sunlit window.",
+    "Deterministic TypeScript, React, and Remotion production pipeline paired with native macOS AVFoundation frame extraction and H.264/AAC 48 kHz mastering, delivering both a 16:9 Landscape Master (1920×1080) and an independently composed 9:16 Portrait Master (1080×1920).",
+    "Twelve genuine mobile screen recordings from an authentic Raenest account framed inside a 3D perspective device with surgical frosted-glass privacy masks—zero redrawn UI or fabricated balances/transactions.",
+    "Broadcast-leveled 48 kHz human voiceover (-15.7 dBFS ± 0.9 dB), original ducked stereo score, glass/UI foley, verbatim 18-cue SRT captions, YouTube thumbnail, social cover, 3 promo stills, and platform-native publishing pack."
   ],
-  "simulationBoundaryNotice": "ACTIVE PRODUCTION NOTICE: THE GLASS BETWEEN is currently in production for the Raenest Global Bounty. It has NOT been completed, published, or submitted yet. Public media assets, final video links, and submission verification will only be added after independent completion review.",
+  "simulationBoundaryNotice": "SUBMISSION BOUNDARY NOTICE: All production deliverables, masters (16:9 & 9:16), SRT captions, marketing visuals, and the Raenest Submission Pack are complete and verified internally (95.0/100 QA rubric; registration code COMMUNITY confirmed). Final human watch-through, public posting on X/TikTok/Instagram/YouTube, and Superteam Earn URL submission have NOT been executed automatically. Send and Vault recordings stop cleanly before authorization with no real transfers executed.",
   "screenshots": [],
   "architecture": {
-    "overview": "A disciplined four-stage creative engineering and distribution pipeline designed to turn financial product mechanics into an engaging, accurate animated film.",
+    "overview": "A deterministic four-stage creative engineering pipeline combining bespoke 2D graphic-novel illustration, genuine privacy-masked mobile captures, Remotion programmatic compositing, and 48 kHz stereo audio mastering.",
     "layers": [
       {
-        "layer": "1. Narrative & Product Accuracy",
-        "components": ["Financial workflow scripting", "Raenest international & stablecoin feature mapping", "Storyboarding & pacing architecture"],
-        "boundaryNote": "All product descriptions stay grounded in verified publicly documented capabilities without unsupported financial promises."
+        "layer": "1. Narrative & Financial Accuracy",
+        "components": ["10-scene storyboard & waveform-verified caption sync map", "Genuine Raenest mobile captures (USDC/USDT wallets, Solana deposits, Send, SOL/BTC/ETH→USDC conversion, Vault, Cards)", "Explicit variable-return & fee qualification disclosures"],
+        "boundaryNote": "Distinguishes campaign brief's advertised up to 7% APY from the captured app's up to 5% p.a. (USDC/USDT only, variable, not guaranteed); zero fabricated transactions."
       },
       {
-        "layer": "2. Creative Direction & Visual Production",
-        "components": ["Visual worldbuilding & lighting design", "AI-assisted frame and motion synthesis", "Continuity & editorial compositing"],
-        "boundaryNote": "Original visual identity and storytelling—no copied films, stock templates, or unverified third-party claims."
+        "layer": "2. Visual Worldbuilding & Programmatic Compositing",
+        "components": ["Cohesive Lagos 2D graphic-novel art direction & character sheet", "React + Remotion compositions (LandscapeFilm 1920×1080 & PortraitFilm 1080×1920)", "3D titanium-glass PerspectivePhone frame & surgical frosted privacy masks"],
+        "boundaryNote": "16 timeline checkpoints inspected across both exported MP4s confirming zero leaked PII, addresses, Naira balances, or card digits."
       },
       {
-        "layer": "3. Audio & Rhythm Mastering",
-        "components": ["Narration clarity & pacing", "Original atmospheric sound design", "Mobile-first subtitle legibility"],
-        "boundaryNote": "Designed to hold attention on both muted mobile feeds and full-audio desktop playback."
+        "layer": "3. Native Mastering & 48 kHz Stereo Audio",
+        "components": ["Original 48 kHz human narration preservation (zero 22 kHz downgrade)", "Python 48 kHz stereo leveling, -10.5 dB sidechain score ducking & glass foley", "Native macOS AVFoundation H.264 High + AAC 48 kHz muxer"],
+        "boundaryNote": "Exact 83.000 s video and 83.000 s audio duration with zero A/V drift and peak ceiling 0.662 (zero clipping)."
       },
       {
-        "layer": "4. Distribution & Acquisition Strategy",
-        "components": ["Multi-platform cutdowns (X, YouTube, LinkedIn)", "Clear call-to-action sequencing", "Post-release engagement review"],
-        "boundaryNote": "Distribution metrics will only be published after actual release and independent observation."
+        "layer": "4. Publishing & Submission Pack",
+        "components": ["18-cue verbatim SRT captions", "YouTube thumbnail (1280×720), social cover (1500×500) & 3 promo stills", "Platform-native X, TikTok, Instagram Reels, YouTube & Superteam Earn copy"],
+        "boundaryNote": "Held strictly for human review and manual publishing; no automated posting or unverified view/conversion claims."
       }
     ]
   },
   "technologies": [
-    { "name": "Creative Direction", "role": "Original narrative architecture, visual pacing, and editorial framing" },
-    { "name": "AI-Assisted Production", "role": "Controlled visual synthesis and rapid scene iteration under human direction" },
-    { "name": "Animation & Compositing", "role": "Sequence timing, visual continuity, and typographic polish" },
-    { "name": "Financial Product Education", "role": "Translating international payments and stablecoin flows into everyday clarity" },
-    { "name": "Distribution Strategy", "role": "Platform-native rollout and customer acquisition messaging" }
+    { "name": "Remotion & React", "role": "Deterministic 1,992-frame programmatic compositing (16:9 & 9:16 masters)" },
+    { "name": "TypeScript", "role": "Typed design tokens, waveform-verified scene timing, and caption sync map" },
+    { "name": "macOS AVFoundation", "role": "Native Objective-C clip extraction and H.264 High + 48 kHz AAC muxing" },
+    { "name": "Python Audio DSP", "role": "48 kHz narration preservation, loudness leveling, original score ducking, and foley" },
+    { "name": "2D Creative Direction", "role": "Original character sheet, Lagos graphic-novel scenes, and visual continuity" }
   ],
   "engineeringDecisions": [
     {
-      "decision": "Anchor the explainer around an independent creative's concrete monthly obligations rather than abstract fintech slogans",
-      "rationale": "Relatable operational stakes communicate product value faster and support genuine customer acquisition."
+      "decision": "Composite genuine, privacy-masked Raenest mobile captures inside a programmatic 3D device frame rather than redrawing synthetic app mockups",
+      "rationale": "Preserves verifiable product authenticity while surgically concealing personal balances, wallet addresses, QR codes, and card numbers."
     },
     {
-      "decision": "Publish transparent in-production status rather than teasing unverified visuals or premature completion claims",
-      "rationale": "Aligns with BVILDER LABS' core principle: evidence over claims."
+      "decision": "Build independently composed 16:9 Landscape and 9:16 Portrait Remotion masters rather than center-cropping a single render",
+      "rationale": "Prevents text/caption collisions and protects TikTok/Instagram Reels safe zones without obstructing character framing."
+    },
+    {
+      "decision": "Hold all completed exports for explicit human watch-through and manual posting rather than auto-publishing",
+      "rationale": "Aligns with BVILDER LABS' evidence-over-claims standard and ensures human sign-off on referral tags and final audio/video quality."
     }
   ],
   "challengesAndLessons": [
-    "Maintaining visual and emotional continuity across AI-assisted animation frames requires disciplined art direction, restrained color palettes, and tight storyboard constraints."
+    "Locked native coordinate masks in Scene 3 after QA caught zoom-induced mask drift, raised Scene 4's particle rail anchor, trimmed Scene 7's top frosted mask for full headline clearance, and re-tuned Portrait safe zones so Tobi's face remains unobstructed.",
+    "Decoding directly from the original 48 kHz narration master eliminated prior 22 kHz artifacts and achieved broadcast-steady -15.7 dBFS ± 0.9 dB speech consistency."
   ],
   "outcomesAndMetrics": [
     {
-      "label": "Current Phase",
-      "value": "In Production",
-      "note": "Active creative and animation build; not yet completed or submitted."
+      "label": "Master Deliverables",
+      "value": "16:9 & 9:16 MP4 + SRT",
+      "note": "83.000 s @ 24 FPS (139.98 MB landscape, 115.97 MB portrait), 18-cue SRT, thumbnail, social cover, 3 promo stills."
     },
     {
-      "label": "Verification Gate",
-      "value": "Pending",
-      "note": "Final film render, accuracy review, and submission receipt required before marking Shipped."
+      "label": "Internal QA Rubric",
+      "value": "95.0 / 100",
+      "note": "Verified across 16 timeline checkpoints in both MP4 exports with zero privacy leaks and zero A/V drift."
+    },
+    {
+      "label": "Competition Registration",
+      "value": "Track C Confirmed",
+      "note": "Registered with code COMMUNITY under Superteam Nigeria (@SuperteamNG); public posting and Superteam Earn submission pending human review."
     }
   ],
-  "distributionStrategy": "Release as a cohesive flagship animated explainer accompanied by platform-native social clips and a technical production breakdown demonstrating BVILDER LABS' creative technology capabilities.",
+  "distributionStrategy": "Manual human watch-through followed by coordinated public release of the 16:9 master on X and YouTube and the independently composed 9:16 master on TikTok and Instagram Reels, accompanied by the Superteam Earn Track C submission.",
   "timeline": [
     {
       "date": "2026-12-03",
@@ -96,42 +107,44 @@
     },
     {
       "date": "2026-12-04",
-      "milestone": "Active animation & visual production",
-      "details": "In active production covering storyboard execution, AI-assisted visual generation, and audio/editorial assembly. Completion and submission remain pending."
+      "milestone": "Full 16:9 & 9:16 production, 48 kHz mastering & QA sign-off",
+      "details": "Completed all 10 scenes (1,992 frames @ 24 FPS), exported Landscape (139.98 MB) and Portrait (115.97 MB) H.264/AAC masters, verified 18-cue SRT captions, marketing visuals, and publishing pack (95.0/100 internal QA score; registration code COMMUNITY confirmed). Awaiting human watch-through and public posting."
     }
   ],
   "verification": {
-    "summary": "This project is actively in production. No completion or submission milestones are claimed until the final deliverable is rendered, reviewed, and publicly verified.",
+    "summary": "Production masters, captions, privacy masks, audio loudness, and marketing visuals are complete and verified against exported MP4 files. Public posting and Superteam Earn URL submission remain pending final human approval.",
     "items": [
       {
-        "boundary": "Concept & Creative Scope",
-        "evidence": "Project brief, financial education angle, and production pipeline established.",
+        "boundary": "Competition Registration & Track C Metadata",
+        "evidence": "Confirmed Track C — Animation registration with code COMMUNITY, @SuperteamNG region, required tags, and referral disclosures.",
         "status": "verified"
       },
       {
-        "boundary": "Final Film Production & QA",
-        "evidence": "In progress; visual continuity, narration, and product accuracy review pending.",
-        "status": "pending"
+        "boundary": "Exported 16:9 & 9:16 Masters, 48 kHz Audio & Privacy Audit",
+        "evidence": "Decoded 16 timeline checkpoints across both MP4s (83.000 s, zero A/V drift, -15.7 dBFS ± 0.9 dB, zero PII leaks, 95.0/100 internal QA rubric).",
+        "status": "verified"
       },
       {
-        "boundary": "Raenest Global Bounty Submission",
-        "evidence": "Not yet submitted; will update only after independent confirmation.",
+        "boundary": "Human Watch-Through, Public Posting & Superteam Earn Submission",
+        "evidence": "Held intentionally for final human review before public posting on X, TikTok, Instagram, YouTube, and Superteam Earn.",
         "status": "pending"
       }
     ]
   },
   "limitations": [
-    "Currently in active production—final video, screenshots, and public submission link are not yet available.",
-    "Independent creative submission; not an official endorsement or commercial partnership announcement."
+    "Public video URLs and Superteam Earn submission receipt will only be published after final human watch-through and manual posting.",
+    "Independent creative entry; not an official Raenest commercial endorsement or partnership announcement.",
+    "Internal QA score (95/100) reflects production rigor and does not predict competition judging outcomes (weighted 50% quality, 50% verified referral activation)."
   ],
   "nonClaims": [
-    "Not yet completed or submitted to the Raenest Global Bounty.",
+    "Not yet publicly posted or submitted on Superteam Earn—held cleanly for human review.",
     "Does not claim an official partnership, sponsorship, or bounty award.",
-    "Does not publish projected or fabricated view counts or conversion metrics."
+    "Does not simulate completed real-money transfers or guarantee variable Vault returns.",
+    "Does not publish projected or fabricated view counts or referral metrics."
   ],
   "futurePlans": [
-    "Complete final cinematic animation assembly, sound mastering, and product accuracy review.",
-    "Publish verified final film, production breakdown, and public submission links upon completion.",
-    "Document distribution learnings and repeatable creative-production workflows for future studio launches."
+    "Complete final human watch-through of both 16:9 and 9:16 MP4 masters with sound and confirm referral tag.",
+    "Publish publicly across X, TikTok, Instagram, and YouTube and submit all four live URLs on Superteam Earn.",
+    "Add verified public release links and post-release learnings to this case study once published."
   ]
 }
