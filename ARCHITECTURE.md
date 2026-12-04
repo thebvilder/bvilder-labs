@@ -45,7 +45,21 @@ When BVILDER LABS adds multiple editors, rich collaborative workflows, or large 
 2. Replace only the read/write adapters in `src/lib/content.ts` to query a headless CMS (e.g. Sanity/Payload) or Neon PostgreSQL tables while keeping every page component untouched.
 3. Move large binary media (video assets, high-res galleries) to Cloudflare R2 or Vercel Blob behind signed upload URLs.
 
-## 4. Multi-Product Expansion Architecture
+## 4. Cinematic 3D WebGL & Audio Layer ("From Thought to Reality")
+
+The interactive 5-chapter laboratory experience is strictly decoupled from core business logic and routing so it can never become a single point of failure:
+
+- **Single WebGL Context (`src/lib/cinematic/engine.ts`):** Built directly on modular Three.js (`three`) with custom GLSL shaders (`shaders.ts`), GPU particle morphing across 5 chapters (`chapters.ts`), procedural 3D network edges, and an `InstancedMesh` 4-layer architectural monolith.
+- **Progressive Enhancement & Lazy Loading:** `LaboratoryCanvas` is code-split via `next/dynamic(..., { ssr: false })`. Primary editorial copy and the persistent **Skip to Projects** action render immediately in SSR HTML before WebGL initializes.
+- **Mobile & Reliability Controls:**
+  - Adaptive quality tiers (`detectQualityProfile`): scales particle count (`320` / `680` / `1350`) and device pixel ratio (`<= 1.0` / `<= 1.5` / `<= 2.0`) based on viewport width and `hardwareConcurrency`.
+  - Automatic render suspension via `IntersectionObserver` when scrolled offscreen and `visibilitychange` when tab-hidden.
+  - Graceful static SVG architectural fallback when `prefers-reduced-motion: reduce` is active, WebGL is unavailable, or `webglcontextlost` fires.
+- **Original Generative Audio (`src/lib/cinematic/audio-engine.ts`):** Pure Web Audio API synthesis (zero external copyrighted audio files), muted by default, initialized strictly on explicit user click.
+- **Hidden Craftsmanship:** Unannounced Technical Diagnostic HUD (`Shift+D` or triple-click chapter telemetry code) and Blueprint Vector Transformation (`Shift+B`, typing `bvilder`, or 5 taps on the Genesis singularity core).
+- **Performance Target Budgets (to verify on Staging):** `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`.
+
+## 5. Multi-Product Expansion Architecture
 
 The platform is structured so BVILDER LABS can host multiple future products cleanly:
 

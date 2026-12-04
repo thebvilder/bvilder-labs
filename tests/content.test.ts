@@ -48,7 +48,19 @@ describe("Content repository & factual accuracy", () => {
     expect(nonClaimsJoined).toContain("lock funds");
     expect(nonClaimsJoined).toContain("execute transactions");
     expect(nonClaimsJoined).toContain("paying customers");
-    expect(nonClaimsJoined).toContain("hackathon");
+    expect(nonClaimsJoined).toContain("pending");
+    expect(tg?.competition?.organizer).toBe("CoinGecko API & Superteam");
+  });
+
+  it("includes THE GLASS BETWEEN in honest In Development status without premature completion claims", async () => {
+    const glass = await getProjectBySlug("the-glass-between");
+    expect(glass).not.toBeNull();
+    expect(glass?.name).toBe("THE GLASS BETWEEN");
+    expect(glass?.status).toBe("In Development");
+    expect(glass?.competition?.name).toBe("Raenest Global Bounty");
+    expect(glass?.screenshots).toHaveLength(0);
+    const nonClaims = (glass?.nonClaims ?? []).join(" ").toLowerCase();
+    expect(nonClaims).toContain("not yet completed or submitted");
   });
 
   it("rejects unsafe screenshot paths or javascript URLs in schema validation", () => {
