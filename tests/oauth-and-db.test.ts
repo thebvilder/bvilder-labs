@@ -112,6 +112,65 @@ describe("GitHub OAuth, Owner-Only Admin & Neon Contact Persistence", () => {
     );
   });
 
+  it("sends RFC 6749 form-encoded token exchange with matching redirect_uri and logs sanitized GitHub OAuth error codes without exposing secrets", async () => {
+    mockCookieMap.set(OAUTH_STATE_COOKIE, "valid-state-diag");
+    const logSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: "incorrect_client_credentials",
+          error_description: "The client_id and/or client_secret passed are incorrect.",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    global.fetch = fetchMock;
+
+    const req = new Request(
+      "http://localhost:3000/api/auth/callback?code=secret-auth-code-xyz&state=valid-state-diag"
+    );
+    const res = await githubCallbackGet(req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/studio?error=exchange_failed");
+    expect(res.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+
+    // Verify RFC 6749 form-encoded request with matching redirect_uri and User-Agent
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [tokenUrl, tokenInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(tokenUrl).toBe("https://github.com/login/oauth/access_token");
+    const headers = tokenInit.headers as Record<string, string>;
+    expect(headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
+    expect(headers.Accept).toBe("application/json");
+    expect(headers["User-Agent"]).toBe("bvilder-labs-studio");
+    const form = new URLSearchParams(String(tokenInit.body));
+    expect(form.get("client_id")).toBe("test-client-id");
+    expect(form.get("client_secret")).toBe("test-client-secret");
+    expect(form.get("code")).toBe("secret-auth-code-xyz");
+    expect(form.get("redirect_uri")).toBe("http://localhost:3000/api/auth/callback");
+
+    // Verify sanitized diagnostic log contains error code but ZERO secret/code values
+    const logged = logSpy.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(logged).toContain("studio.auth_token_exchange_failed");
+    expect(logged).toContain("incorrect_client_credentials");
+    expect(logged).not.toContain("test-client-secret");
+    expect(logged).not.toContain("test-client-id");
+    expect(logged).not.toContain("secret-auth-code-xyz");
+    logSpy.mockRestore();
+  });
+
+  it("handles provider access_denied cleanly without calling token endpoint", async () => {
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock;
+    const req = new Request(
+      "http://localhost:3000/api/auth/callback?error=access_denied"
+    );
+    const res = await githubCallbackGet(req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/studio?error=access_denied");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("grants signed HttpOnly session cookie exclusively to allowlisted owner and unlocks /api/studio/content", async () => {
     mockCookieMap.set(OAUTH_STATE_COOKIE, "valid-state-owner");
     global.fetch = vi

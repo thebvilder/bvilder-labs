@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { verifySessionToken, type SessionPayload } from "./security";
+import { getSiteUrl } from "./site";
 
 export const STUDIO_SESSION_COOKIE = "bvilder_studio_session";
 export const OAUTH_STATE_COOKIE = "bvilder_oauth_state";
@@ -7,6 +8,19 @@ export const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 
 export function getAllowedOwnerLogin(): string {
   return (process.env.OWNER_GITHUB_LOGIN || "thebvilder").trim().toLowerCase();
+}
+
+export function getOAuthRedirectUri(request: Request): string {
+  const requestOrigin = new URL(request.url).origin;
+  const baseUrl =
+    process.env.NODE_ENV === "production" ? getSiteUrl() : requestOrigin;
+  return `${baseUrl}/api/auth/callback`;
+}
+
+export function sanitizeOAuthErrorCode(raw?: string | null): string {
+  if (!raw) return "unknown";
+  const cleaned = raw.trim().toLowerCase();
+  return /^[a-z0-9_]{1,64}$/.test(cleaned) ? cleaned : "invalid_error_code";
 }
 
 export interface AuthConfigStatus {

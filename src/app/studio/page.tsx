@@ -22,6 +22,7 @@ export const metadata: Metadata = {
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_configured: "GitHub OAuth environment variables are not configured yet.",
+  access_denied: "GitHub authorization was canceled. You can retry signing in below.",
   invalid_state: "OAuth state validation failed. Please retry signing in.",
   exchange_failed: "Could not complete GitHub OAuth token exchange.",
   profile_failed: "Unable to verify GitHub profile identity.",

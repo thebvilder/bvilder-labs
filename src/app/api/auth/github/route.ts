@@ -2,12 +2,12 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import {
   getAuthConfigStatus,
+  getOAuthRedirectUri,
   getSessionCookieOptions,
   OAUTH_STATE_COOKIE,
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientKey } from "@/lib/security";
-import { getSiteUrl } from "@/lib/site";
 
 export async function GET(request: Request) {
   const clientKey = getClientKey(request);
@@ -31,10 +31,7 @@ export async function GET(request: Request) {
   }
 
   const state = crypto.randomBytes(24).toString("hex");
-  const requestOrigin = new URL(request.url).origin;
-  const baseUrl =
-    process.env.NODE_ENV === "production" ? getSiteUrl() : requestOrigin;
-  const redirectUri = `${baseUrl}/api/auth/callback`;
+  const redirectUri = getOAuthRedirectUri(request);
 
   const githubAuthUrl = new URL("https://github.com/login/oauth/authorize");
   githubAuthUrl.searchParams.set("client_id", process.env.GITHUB_CLIENT_ID!.trim());
