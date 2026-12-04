@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, LogOut, Plus, Save } from "lucide-react";
+import { AlertCircle, CheckCircle2, LogOut, Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PROJECT_STATUSES, PUBLICATION_STATUSES } from "@/lib/constants";
@@ -15,6 +15,10 @@ import type { ContentCollection } from "@/lib/content";
 interface StudioDashboardProps {
   ownerLogin: string;
   githubWriteConfigured: boolean;
+  githubWriteRepo: string | null;
+  githubWriteBranch: string | null;
+  isHostedRuntime: boolean;
+  blockedProtectedBranch: boolean;
   initialData: {
     projects: Project[];
     research: ResearchArticle[];
@@ -126,6 +130,10 @@ const TEMPLATES: Record<ContentCollection, Record<string, unknown>> = {
 export function StudioDashboard({
   ownerLogin,
   githubWriteConfigured,
+  githubWriteRepo,
+  githubWriteBranch,
+  isHostedRuntime,
+  blockedProtectedBranch,
   initialData,
 }: StudioDashboardProps) {
   const router = useRouter();
@@ -259,10 +267,80 @@ export function StudioDashboard({
     }
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.refresh();
+  async function handleDeleteDraft() {
+    if (!selectedId || selectedId === "__new__") return;
+    setSaving(true);
+    setFeedback(null);
+
+    try {
+      const response = await fetch("/api/studio/content", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ collection, id: selectedId }),
+      });
+
+      const result = (await response.json()) as {
+        ok?: boolean;
+        savedTo?: string;
+        path?: string;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setFeedback({
+          type: "error",
+          message: result.error || "Draft deletion failed.",
+        });
+      } else {
+        setFeedback({
+          type: "success",
+          message: `Deleted draft cleanly from ${result.savedTo} (${result.path}).`,
+        });
+
+        const refreshRes = await fetch("/api/studio/content", { cache: "no-store" });
+        if (refreshRes.ok) {
+          const fresh = (await refreshRes.json()) as StudioDashboardProps["initialData"];
+          setData({
+            projects: fresh.projects,
+            research: fresh.research,
+            experiments: fresh.experiments,
+            journal: fresh.journal,
+          });
+          const nextList = fresh[collection];
+          if (nextList[0]) {
+            setSelectedId(getItemId(nextList[0]));
+            setEditorValue(JSON.stringify(nextList[0], null, 2));
+          } else {
+            setSelectedId("__new__");
+            setEditorValue(JSON.stringify(TEMPLATES[collection], null, 2));
+          }
+        }
+      }
+    } catch {
+      setFeedback({
+        type: "error",
+        message: "Network error while deleting draft.",
+      });
+    } finally {
+      setSaving(false);
+    }
   }
+
+  async function handleLogout() {
+    const res = await fetch("/api/auth/logout", { method: "POST" });
+    if (res.ok) {
+      router.replace("/studio");
+      router.refresh();
+    }
+  }
+
+  const writeTargetLabel = githubWriteConfigured
+    ? `GitHub Contents API (${githubWriteRepo} @ ${githubWriteBranch} · main protected)`
+    : blockedProtectedBranch
+      ? "Blocked — Direct writes to main/master prohibited (use a non-main GITHUB_CONTENT_BRANCH)"
+      : isHostedRuntime
+        ? "Hosted Read-Only (configure GITHUB_CONTENT_TOKEN + non-main GITHUB_CONTENT_BRANCH for PR-gated Git saves)"
+        : "Local Content Repository (content/*.json)";
 
   let parsedEditor: Record<string, unknown> | null = null;
   try {
@@ -281,9 +359,7 @@ export function StudioDashboard({
           <p className="mt-1 text-xs text-[var(--color-ivory-muted)]">
             Write target:{" "}
             <span className="font-mono text-[var(--color-ivory)]">
-              {githubWriteConfigured
-                ? "GitHub Repository Contents API"
-                : "Local Content Repository (content/*.json)"}
+              {writeTargetLabel}
             </span>
           </p>
         </div>
@@ -417,15 +493,31 @@ export function StudioDashboard({
               </div>
             ) : null}
 
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="ml-auto inline-flex items-center gap-2 bg-[var(--color-ivory)] px-4 py-2 font-mono text-xs font-medium text-[var(--color-canvas)] uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{saving ? "Validating & Saving..." : "Validate & Save"}</span>
-            </button>
+            <div className="ml-auto flex items-center gap-2">
+              {selectedId &&
+              selectedId !== "__new__" &&
+              parsedEditor?.publicationStatus === "draft" ? (
+                <button
+                  type="button"
+                  onClick={handleDeleteDraft}
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 border border-[color:rgba(217,107,94,0.45)] px-3 py-2 font-mono text-xs text-[var(--color-rust)] uppercase transition-colors hover:border-[var(--color-rust)] hover:text-[var(--color-ivory)] disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Delete Draft</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="inline-flex items-center gap-2 bg-[var(--color-ivory)] px-4 py-2 font-mono text-xs font-medium text-[var(--color-canvas)] uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{saving ? "Validating & Saving..." : "Validate & Save"}</span>
+              </button>
+            </div>
           </div>
 
           {feedback ? (

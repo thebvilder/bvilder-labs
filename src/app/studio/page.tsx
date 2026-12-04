@@ -2,12 +2,7 @@ import type { Metadata } from "next";
 import { Lock, ShieldCheck } from "lucide-react";
 import { StudioDashboard } from "@/components/studio-dashboard";
 import { getAuthConfigStatus, getOwnerSession } from "@/lib/auth";
-import {
-  getAllExperiments,
-  getAllJournalEntries,
-  getAllProjects,
-  getAllResearch,
-} from "@/lib/content";
+import { getStudioCollections } from "@/lib/content";
 
 export const dynamic = "force-dynamic";
 
@@ -109,12 +104,7 @@ export default async function StudioPage({
     );
   }
 
-  const [projects, research, experiments, journal] = await Promise.all([
-    getAllProjects({ includeDrafts: true }),
-    getAllResearch({ includeDrafts: true }),
-    getAllExperiments({ includeDrafts: true }),
-    getAllJournalEntries({ includeDrafts: true }),
-  ]);
+  const initialData = await getStudioCollections();
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-14 md:py-20">
@@ -134,7 +124,11 @@ export default async function StudioPage({
       <StudioDashboard
         ownerLogin={session.login}
         githubWriteConfigured={config.githubWriteConfigured}
-        initialData={{ projects, research, experiments, journal }}
+        githubWriteRepo={config.githubWriteRepo}
+        githubWriteBranch={config.githubWriteBranch}
+        isHostedRuntime={config.isHostedRuntime}
+        blockedProtectedBranch={config.blockedProtectedBranch}
+        initialData={initialData}
       />
     </div>
   );

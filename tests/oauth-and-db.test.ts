@@ -30,7 +30,11 @@ vi.mock("@neondatabase/serverless", () => ({
 import { GET as githubAuthGet } from "@/app/api/auth/github/route";
 import { GET as githubCallbackGet } from "@/app/api/auth/callback/route";
 import { POST as logoutPost } from "@/app/api/auth/logout/route";
-import { GET as studioContentGet } from "@/app/api/studio/content/route";
+import {
+  DELETE as studioContentDelete,
+  GET as studioContentGet,
+  PUT as studioContentPut,
+} from "@/app/api/studio/content/route";
 import { persistContactInquiry } from "@/lib/db";
 import { clearRateLimitBuckets } from "@/lib/rate-limit";
 
@@ -229,6 +233,198 @@ describe("GitHub OAuth, Owner-Only Admin & Neon Contact Persistence", () => {
     const res = await logoutPost(validLogout);
     expect(res.status).toBe(200);
     expect(res.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+
+    // Once session cookie is cleared, subsequent /api/studio/content requests must fail closed (401)
+    mockCookieMap.delete(STUDIO_SESSION_COOKIE);
+    const afterLogout = await studioContentGet();
+    expect(afterLogout.status).toBe(401);
+  });
+
+  it("blocks direct Editorial Desk writes to protected main branch and fails closed on hosted read-only runtime", async () => {
+    const signedToken = signSessionToken({
+      login: "thebvilder",
+      name: "BVILDER LABS",
+      iat: Date.now(),
+      exp: Date.now() + 60_000,
+    });
+    mockCookieMap.set(STUDIO_SESSION_COOKIE, signedToken);
+
+    const sampleExperiment = {
+      slug: "synthetic-policy-check",
+      title: "Synthetic Policy Check",
+      summary: "Synthetic draft used to verify protected branch write blocking.",
+      category: "Software",
+      status: "Technical Spike",
+      publicationStatus: "draft",
+      date: "2026-12-04",
+      hypothesis: "Protected main branch writes must be blocked by policy.",
+      whatWorks: ["Protected branch check blocks direct commits to main."],
+      honestStatusNote: "Synthetic test record only; never persisted to repository.",
+      technologies: ["TypeScript"],
+    };
+
+    // 1. Direct write to `main` must be rejected with HTTP 403 without calling GitHub API
+    process.env.GITHUB_CONTENT_TOKEN = "ghp_synthetic_test_token";
+    process.env.GITHUB_CONTENT_REPO = "thebvilder/bvilder-labs";
+    process.env.GITHUB_CONTENT_BRANCH = "main";
+    const fetchSpy = vi.fn();
+    global.fetch = fetchSpy;
+
+    const mainWriteReq = new Request("http://localhost:3000/api/studio/content", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "http://localhost:3000",
+        host: "localhost:3000",
+      },
+      body: JSON.stringify({ collection: "experiments", item: sampleExperiment }),
+    });
+    const mainWriteRes = await studioContentPut(mainWriteReq);
+    expect(mainWriteRes.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 2. Hosted Vercel runtime without GITHUB_CONTENT_TOKEN must fail closed with HTTP 503
+    delete process.env.GITHUB_CONTENT_TOKEN;
+    delete process.env.GITHUB_CONTENT_BRANCH;
+    process.env.VERCEL = "1";
+    const hostedReadOnlyReq = new Request("http://localhost:3000/api/studio/content", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "http://localhost:3000",
+        host: "localhost:3000",
+      },
+      body: JSON.stringify({ collection: "experiments", item: sampleExperiment }),
+    });
+    const hostedRes = await studioContentPut(hostedReadOnlyReq);
+    expect(hostedRes.status).toBe(503);
+  });
+
+  it("supports durable Git-backed draft create, edit, retrieve, and safe draft-only deletion on a non-main branch", async () => {
+    const signedToken = signSessionToken({
+      login: "thebvilder",
+      name: "BVILDER LABS",
+      iat: Date.now(),
+      exp: Date.now() + 60_000,
+    });
+    mockCookieMap.set(STUDIO_SESSION_COOKIE, signedToken);
+    process.env.VERCEL = "1";
+    process.env.GITHUB_CONTENT_TOKEN = "github_pat_synthetic_non_main";
+    process.env.GITHUB_CONTENT_REPO = "thebvilder/bvilder-labs";
+    process.env.GITHUB_CONTENT_BRANCH = "feature/cinematic-experience";
+
+    const draftItem = {
+      slug: "synthetic-roundtrip-draft",
+      title: "Synthetic Roundtrip Draft",
+      summary: "Temporary draft verifying durable Git-backed persistence on a non-main branch.",
+      category: "Software",
+      status: "Technical Spike",
+      publicationStatus: "draft",
+      date: "2026-12-04",
+      hypothesis: "GitHub Contents API persists and removes drafts cleanly on non-main branches.",
+      whatWorks: ["Schema validation, non-main branch commit, and draft-only deletion."],
+      honestStatusNote: "Synthetic automated test record; deleted after verification.",
+      technologies: ["TypeScript"],
+    };
+
+    const encodedDraft = Buffer.from(JSON.stringify(draftItem, null, 2), "utf8").toString("base64");
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = String(input);
+      const method = init?.method || "GET";
+
+      if (method === "PUT" && urlStr.includes("synthetic-roundtrip-draft.json")) {
+        const body = JSON.parse(String(init?.body)) as { branch: string };
+        expect(body.branch).toBe("feature/cinematic-experience");
+        return new Response(
+          JSON.stringify({ commit: { html_url: "https://github.com/thebvilder/bvilder-labs/commit/abc123" } }),
+          { status: 201 }
+        );
+      }
+      if (method === "DELETE" && urlStr.includes("synthetic-roundtrip-draft.json")) {
+        const body = JSON.parse(String(init?.body)) as { branch: string; sha: string };
+        expect(body.branch).toBe("feature/cinematic-experience");
+        expect(body.sha).toBe("sha-draft-1");
+        return new Response(
+          JSON.stringify({ commit: { html_url: "https://github.com/thebvilder/bvilder-labs/commit/def456" } }),
+          { status: 200 }
+        );
+      }
+      if (urlStr.includes("content/experiments/synthetic-roundtrip-draft.json")) {
+        return new Response(
+          JSON.stringify({ sha: "sha-draft-1", encoding: "base64", content: encodedDraft }),
+          { status: 200 }
+        );
+      }
+      if (urlStr.includes("content/experiments?ref=")) {
+        return new Response(
+          JSON.stringify([
+            {
+              name: "synthetic-roundtrip-draft.json",
+              path: "content/experiments/synthetic-roundtrip-draft.json",
+              type: "file",
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (urlStr.includes("content/projects?ref=") || urlStr.includes("content/research?ref=")) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (urlStr.includes("content/journal/entries.json")) {
+        return new Response(
+          JSON.stringify({
+            encoding: "base64",
+            content: Buffer.from("[]", "utf8").toString("base64"),
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+    global.fetch = fetchMock;
+
+    // 1. Create draft via PUT
+    const saveRes = await studioContentPut(
+      new Request("http://localhost:3000/api/studio/content", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "http://localhost:3000",
+          host: "localhost:3000",
+        },
+        body: JSON.stringify({ collection: "experiments", item: draftItem }),
+      })
+    );
+    expect(saveRes.status).toBe(200);
+    const saveJson = (await saveRes.json()) as { savedTo: string; branch: string };
+    expect(saveJson.savedTo).toBe("github-repository");
+    expect(saveJson.branch).toBe("feature/cinematic-experience");
+
+    // 2. Retrieve draft via GET
+    const getRes = await studioContentGet();
+    expect(getRes.status).toBe(200);
+    const getJson = (await getRes.json()) as {
+      writeTarget: { mode: string; branch: string };
+      experiments: Array<{ slug: string }>;
+    };
+    expect(getJson.writeTarget.mode).toBe("github-repository");
+    expect(getJson.writeTarget.branch).toBe("feature/cinematic-experience");
+    expect(getJson.experiments.some((e) => e.slug === "synthetic-roundtrip-draft")).toBe(true);
+
+    // 3. Delete draft via DELETE
+    const delRes = await studioContentDelete(
+      new Request("http://localhost:3000/api/studio/content", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "http://localhost:3000",
+          host: "localhost:3000",
+        },
+        body: JSON.stringify({ collection: "experiments", id: "synthetic-roundtrip-draft" }),
+      })
+    );
+    expect(delRes.status).toBe(200);
   });
 
   it("persists contact inquiries to Neon PostgreSQL when DATABASE_URL is configured and degrades cleanly when unset", async () => {
