@@ -181,49 +181,30 @@ export function computeChapterWeights(rawProgress: number): ChapterWeights {
   };
 }
 
-export type QualityTier = "high" | "balanced" | "low";
+import {
+  QUALITY_PROFILES,
+  selectInitialQualityTier,
+  type QualityProfile,
+  type QualityTier,
+} from "./performance-controller";
 
-export interface QualityProfile {
-  tier: QualityTier;
-  particleCount: number;
-  networkNodeCount: number;
-  maxDpr: number;
-  antialias: boolean;
-}
+export type { QualityProfile, QualityTier };
 
 export function detectQualityProfile(
   viewportWidth: number,
   hardwareConcurrency: number,
   devicePixelRatio: number
 ): QualityProfile {
-  const isMobile = viewportWidth < 768;
-  const lowCores = hardwareConcurrency > 0 && hardwareConcurrency <= 4;
-
-  if (isMobile && lowCores) {
-    return {
-      tier: "low",
-      particleCount: 320,
-      networkNodeCount: 32,
-      maxDpr: 1,
-      antialias: false,
-    };
-  }
-
-  if (isMobile || lowCores) {
-    return {
-      tier: "balanced",
-      particleCount: 680,
-      networkNodeCount: 52,
-      maxDpr: Math.min(devicePixelRatio || 1, 1.5),
-      antialias: true,
-    };
-  }
-
+  const tier = selectInitialQualityTier({
+    viewportWidth,
+    hardwareConcurrency,
+    devicePixelRatio,
+    prefersReducedMotion: false,
+    webglSupported: true,
+  });
+  const base = QUALITY_PROFILES[tier];
   return {
-    tier: "high",
-    particleCount: 1350,
-    networkNodeCount: 84,
-    maxDpr: Math.min(devicePixelRatio || 1, 2),
-    antialias: true,
+    ...base,
+    maxDpr: Math.min(devicePixelRatio || 1, base.maxDpr),
   };
 }

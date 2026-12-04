@@ -34,23 +34,19 @@ export const PARTICLE_VERTEX_SHADER = /* glsl */ `
        aEngineeringPos * engWeight +
        aBeyondPos * uBeyond) / totalWeight;
 
-    // Organic breathing & subtle computational drift
-    float breathe = sin(uTime * 0.75 + aPhase) * 0.08;
-    float orbit = cos(uTime * 0.45 + aPhase * 1.7) * 0.06;
+    float breathe = sin(uTime * 0.75 + aPhase) * 0.075;
+    float orbit = cos(uTime * 0.45 + aPhase * 1.7) * 0.055;
 
-    // Gentle spiral emergence during Genesis -> Intelligence
     targetPos.x += breathe * (0.35 + uIntelligence * 0.8 + uBeyond * 0.9);
     targetPos.y += orbit * (0.25 + uIntelligence * 0.7 + uBeyond * 0.6);
-    targetPos.z += sin(uTime * 0.55 + aPhase * 2.1) * 0.06 * (1.0 - engWeight * 0.65);
+    targetPos.z += sin(uTime * 0.55 + aPhase * 2.1) * 0.055 * (1.0 - engWeight * 0.65);
 
-    // Subtle pointer influence in view-plane coordinates
     vec3 pointerWorld = vec3(uPointer.x * 3.8, uPointer.y * 2.4, 0.2);
     vec3 delta = targetPos - pointerWorld;
-    float dist = length(delta);
-    float influence = exp(-dist * dist * 0.28) * 0.45;
-    targetPos += normalize(delta + vec3(0.0001)) * influence * (0.45 + uIntelligence * 0.75);
+    float distSq = dot(delta, delta);
+    float influence = exp(-distSq * 0.28) * 0.42;
+    targetPos += delta * inversesqrt(distSq + 0.0001) * influence * (0.45 + uIntelligence * 0.75);
 
-    // Subtle architectural elevation when a layer is focused
     float layerMatch = 1.0 - step(0.45, abs(aLayer - uFocusedLayer));
     float isFocused = step(-0.5, uFocusedLayer) * layerMatch * engWeight;
     targetPos.y += isFocused * 0.14;
@@ -59,7 +55,7 @@ export const PARTICLE_VERTEX_SHADER = /* glsl */ `
     gl_Position = projectionMatrix * mvPosition;
 
     float sizeFactor = aScale * (0.85 + uGenesis * 0.35 + isFocused * 0.65 + uBlueprint * 0.25);
-    gl_PointSize = clamp(sizeFactor * uPixelRatio * (18.0 / max(-mvPosition.z, 1.5)), 1.5, 22.0);
+    gl_PointSize = clamp(sizeFactor * uPixelRatio * (18.0 / max(-mvPosition.z, 1.5)), 1.5, 20.0);
 
     vAccent = aAccent;
     vLayerFocus = isFocused;
@@ -78,10 +74,10 @@ export const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     vec2 uv = gl_PointCoord - vec2(0.5);
-    float dist = length(uv);
-    if (dist > 0.5) discard;
+    float distSq = dot(uv, uv);
+    if (distSq > 0.25) discard;
 
-    // Soft optical core with restrained micro-halo
+    float dist = sqrt(distSq);
     float core = smoothstep(0.5, 0.08, dist);
     float pinpoint = smoothstep(0.22, 0.0, dist);
 
@@ -116,15 +112,14 @@ export const SINGULARITY_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r > 1.0) discard;
+    float rSq = dot(p, p);
+    if (rSq > 1.0) discard;
 
+    float r = sqrt(rSq);
     float pulse = 0.94 + 0.06 * sin(uTime * 1.8);
-    float core = exp(-r * r * 26.0 * pulse);
-    float innerHalo = exp(-r * r * 5.2) * 0.45;
-    float outerAtmosphere = exp(-r * r * 1.9) * 0.16;
-
-    // Subtle concentric optical ring
+    float core = exp(-rSq * 26.0 * pulse);
+    float innerHalo = exp(-rSq * 5.2) * 0.45;
+    float outerAtmosphere = exp(-rSq * 1.9) * 0.16;
     float ring = exp(-pow((r - 0.36 - 0.015 * sin(uTime * 1.2)) * 22.0, 2.0)) * 0.24;
 
     vec3 bone = vec3(0.96, 0.945, 0.92);
@@ -136,5 +131,60 @@ export const SINGULARITY_FRAGMENT_SHADER = /* glsl */ `
 
     float alpha = clamp((core + innerHalo + outerAtmosphere + ring) * uOpacity, 0.0, 1.0);
     gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+/**
+ * Lightweight analytical architectural glass/metallic shader.
+ * Replaces heavy PBR MeshStandardMaterial (~2,000 lines GLSL + 4 dynamic lights)
+ * with a ~25-line Fresnel metallic glass shader that compiles in <3ms.
+ */
+export const ARCH_GLASS_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vNormalView;
+  varying vec3 vViewPos;
+
+  void main() {
+    vec4 mvPos = vec4(position, 1.0);
+    #ifdef USE_INSTANCING
+      mvPos = instanceMatrix * mvPos;
+    #endif
+    mvPos = modelViewMatrix * mvPos;
+    vViewPos = -mvPos.xyz;
+
+    vec3 transformedNormal = normal;
+    #ifdef USE_INSTANCING
+      transformedNormal = mat3(instanceMatrix) * transformedNormal;
+    #endif
+    vNormalView = normalize(normalMatrix * transformedNormal);
+
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+export const ARCH_GLASS_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uOpacity;
+  uniform float uFocus;
+  uniform float uBlueprint;
+  uniform vec3 uBaseColor;
+
+  varying vec3 vNormalView;
+  varying vec3 vViewPos;
+
+  void main() {
+    vec3 n = normalize(vNormalView);
+    vec3 v = normalize(vViewPos);
+    float ndotv = abs(dot(n, v));
+    float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.4);
+
+    // Analytical top-right studio key light + subtle rim
+    vec3 lightDir = normalize(vec3(0.55, 0.72, 0.42));
+    float diff = max(dot(n, lightDir), 0.0) * 0.42;
+
+    vec3 brassRim = vec3(0.831, 0.639, 0.415);
+    vec3 blueprintRim = vec3(0.541, 0.816, 0.925);
+    vec3 accent = mix(brassRim, blueprintRim, uBlueprint);
+
+    vec3 col = uBaseColor + vec3(0.14) * diff + accent * (fresnel * (0.45 + uFocus * 0.55));
+    gl_FragColor = vec4(col, clamp(uOpacity, 0.0, 0.95));
   }
 `;

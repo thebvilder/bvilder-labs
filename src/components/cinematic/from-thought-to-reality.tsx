@@ -19,7 +19,12 @@ import {
   STUDIO_ARCHITECTURE_MODULES,
 } from "@/lib/cinematic/chapters";
 import type { TelemetrySnapshot } from "@/lib/cinematic/engine";
+import {
+  selectInitialQualityTier,
+  type QualityTier,
+} from "@/lib/cinematic/performance-controller";
 import type { Project } from "@/lib/content-schema";
+import type { LaboratoryCanvasHandle } from "./laboratory-canvas";
 
 const LazyLaboratoryCanvas = dynamic(
   () =>
@@ -32,48 +37,212 @@ const LazyLaboratoryCanvas = dynamic(
 const FILM_GRAIN_DATA_URI =
   "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E\")";
 
+function StaticArchitecturalBackdrop({
+  activeChapterIndex,
+  focusedLayer,
+  blueprintMode,
+  onCoreTap,
+}: {
+  activeChapterIndex: number;
+  focusedLayer: number | null;
+  blueprintMode: boolean;
+  onCoreTap: () => void;
+}) {
+  const accent = blueprintMode ? "#8AD0EC" : "#D4A36A";
+  return (
+    <div
+      onClick={activeChapterIndex === 0 ? onCoreTap : undefined}
+      className="absolute inset-0 flex items-center justify-center overflow-hidden"
+    >
+      <svg
+        viewBox="0 0 800 500"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none h-full w-full max-w-4xl opacity-75 transition-opacity duration-500"
+      >
+        <circle
+          cx="400"
+          cy="250"
+          r={activeChapterIndex === 0 ? 44 : 155}
+          stroke={accent}
+          strokeOpacity="0.28"
+          strokeWidth="1"
+        />
+        <circle
+          cx="400"
+          cy="250"
+          r="225"
+          stroke="#F4F1EA"
+          strokeOpacity="0.08"
+          strokeWidth="1"
+          strokeDasharray="3 7"
+        />
+
+        {activeChapterIndex === 0 ? (
+          <g>
+            <circle cx="400" cy="250" r="5.5" fill="#F4F1EA" />
+            <circle cx="400" cy="250" r="18" stroke={accent} strokeOpacity="0.55" />
+            <circle cx="400" cy="250" r="78" stroke={accent} strokeOpacity="0.16" />
+          </g>
+        ) : null}
+
+        {activeChapterIndex === 1 || activeChapterIndex === 4 ? (
+          <g stroke={accent} strokeOpacity="0.38" strokeWidth="1">
+            <line x1="240" y1="175" x2="400" y2="250" />
+            <line x1="400" y1="250" x2="565" y2="185" />
+            <line x1="240" y1="175" x2="305" y2="330" />
+            <line x1="305" y1="330" x2="510" y2="335" />
+            <line x1="510" y1="335" x2="565" y2="185" />
+            <line x1="335" y1="135" x2="400" y2="250" strokeOpacity="0.22" />
+            <line x1="400" y1="250" x2="465" y2="130" strokeOpacity="0.22" />
+            <circle cx="240" cy="175" r="3.5" fill="#F4F1EA" />
+            <circle cx="400" cy="250" r="5" fill={accent} />
+            <circle cx="565" cy="185" r="3.5" fill="#F4F1EA" />
+            <circle cx="305" cy="330" r="3.5" fill="#F4F1EA" />
+            <circle cx="510" cy="335" r="3.5" fill="#F4F1EA" />
+            <circle cx="335" cy="135" r="2.5" fill="#F4F1EA" />
+            <circle cx="465" cy="130" r="2.5" fill="#F4F1EA" />
+          </g>
+        ) : null}
+
+        {activeChapterIndex === 2 || activeChapterIndex === 3 ? (
+          <g>
+            {[0, 1, 2, 3].map((layer) => {
+              const y = 310 - layer * 54;
+              const isFocused = focusedLayer === layer;
+              return (
+                <g key={layer}>
+                  <rect
+                    x="255"
+                    y={y}
+                    width="290"
+                    height="30"
+                    fill={isFocused ? "#1B2028" : "#12151B"}
+                    fillOpacity={isFocused ? "0.78" : "0.52"}
+                    stroke={isFocused ? accent : "#8C877E"}
+                    strokeOpacity={isFocused ? "0.95" : "0.38"}
+                    strokeWidth="1"
+                  />
+                </g>
+              );
+            })}
+            <line
+              x1="310"
+              y1="148"
+              x2="310"
+              y2="340"
+              stroke={accent}
+              strokeOpacity="0.34"
+            />
+            <line
+              x1="490"
+              y1="148"
+              x2="490"
+              y2="340"
+              stroke={accent}
+              strokeOpacity="0.34"
+            />
+          </g>
+        ) : null}
+      </svg>
+    </div>
+  );
+}
+
 export function FromThoughtToReality({ projects }: { projects: Project[] }) {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const canvasRef = useRef<LaboratoryCanvasHandle | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const progressTextRef = useRef<HTMLSpanElement | null>(null);
+  const progressValueRef = useRef<number>(0);
+  const activeChapterRef = useRef<number>(0);
   const audioRef = useRef<GenerativeAudioEngine | null>(null);
   const keyBufferRef = useRef<string>("");
   const coreTapCountRef = useRef<number>(0);
 
-  const [progress, setProgress] = useState(0);
+  const [activeChapterIndex, setActiveChapterIndex] = useState(0);
   const [focusedLayer, setFocusedLayer] = useState<number | null>(1);
   const [isVisible, setIsVisible] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [diagnosticMode, setDiagnosticMode] = useState(false);
   const [blueprintMode, setBlueprintMode] = useState(false);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
-  const [webglReady, setWebglReady] = useState(false);
+  const [webglTier, setWebglTier] = useState<QualityTier>("static");
+  const [webglMounted, setWebglMounted] = useState(false);
+  const [initialWebglProgress, setInitialWebglProgress] = useState(0);
 
-  // Defer WebGL hydration until after initial interactive paint for low mobile TBT
+  const activeChapter =
+    NARRATIVE_CHAPTERS[activeChapterIndex] ?? NARRATIVE_CHAPTERS[0];
+
+  // Progressive interaction-driven WebGL activation (single context, zero background-tab GPU drain):
+  // - Initial paint renders the lightweight luminous Genesis visual immediately (0ms WebGL TBT).
+  // - On first engagement (cursor movement, touch, wheel, scroll, key, or chapter click),
+  //   Three.js hydrates seamlessly at the hardware-appropriate tier (Ultra/High/Balanced/Lite).
+  // - Reduced-motion and software-WebGL devices remain cleanly on the Static tier.
   useEffect(() => {
-    let cancelled = false;
-    const enable = () => {
-      if (!cancelled) setWebglReady(true);
+    if (typeof window === "undefined") return;
+
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    const nav = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData?: boolean };
     };
 
-    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-      const id = window.requestIdleCallback(enable, { timeout: 1200 });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback(id);
-      };
+    const tier = selectInitialQualityTier({
+      viewportWidth: window.innerWidth,
+      hardwareConcurrency: nav.hardwareConcurrency || 4,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      deviceMemoryGb: nav.deviceMemory,
+      prefersReducedMotion: prefersReduced,
+      saveData: nav.connection?.saveData,
+      webglSupported: true,
+    });
+
+    if (tier === "static") {
+      return;
     }
 
-    const timer = setTimeout(enable, 450);
+    let mounted = false;
+    const activateWebGL = () => {
+      if (mounted) return;
+      mounted = true;
+      setWebglTier(tier);
+      setInitialWebglProgress(progressValueRef.current);
+      setWebglMounted(true);
+      cleanupListeners();
+    };
+
+    const onEngage = () => activateWebGL();
+    const onScrollEngage = () => {
+      if (window.scrollY > 2) {
+        activateWebGL();
+      }
+    };
+    const cleanupListeners = () => {
+      window.removeEventListener("pointermove", onEngage);
+      window.removeEventListener("pointerdown", onEngage);
+      window.removeEventListener("touchstart", onEngage);
+      window.removeEventListener("wheel", onEngage);
+      window.removeEventListener("keydown", onEngage);
+      window.removeEventListener("scroll", onScrollEngage);
+    };
+
+    window.addEventListener("pointermove", onEngage, { passive: true, once: true });
+    window.addEventListener("pointerdown", onEngage, { passive: true, once: true });
+    window.addEventListener("touchstart", onEngage, { passive: true, once: true });
+    window.addEventListener("wheel", onEngage, { passive: true, once: true });
+    window.addEventListener("keydown", onEngage, { passive: true, once: true });
+    window.addEventListener("scroll", onScrollEngage, { passive: true });
+
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
+      mounted = true;
+      cleanupListeners();
     };
   }, []);
 
-  const weights = computeChapterWeights(progress);
-  const activeChapter =
-    NARRATIVE_CHAPTERS[weights.activeChapterIndex] ?? NARRATIVE_CHAPTERS[0];
-
-  // Observe whether the cinematic stage is on screen (suspends WebGL when scrolled away)
+  // Suspend WebGL rendering whenever scrolled offscreen
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -89,26 +258,43 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
     return () => observer.disconnect();
   }, []);
 
-  // Scroll-linked progress calculation (passive scroll listener, zero layout thrash)
+  // Zero-React-re-render scroll pipeline: updates WebGL, Audio & GPU progress bar imperatively
   useEffect(() => {
     let raf = 0;
-    const updateScroll = () => {
+    const syncScroll = () => {
       raf = 0;
       const el = sectionRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const scrollable = Math.max(el.offsetHeight - window.innerHeight, 1);
       const raw = Math.max(0, Math.min(1, -rect.top / scrollable));
-      setProgress(raw);
+      progressValueRef.current = raw;
+
+      canvasRef.current?.setProgress(raw);
+
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${raw})`;
+      }
+      if (progressTextRef.current) {
+        progressTextRef.current.textContent = `${Math.round(raw * 100)}%`;
+      }
+
+      const weights = computeChapterWeights(raw);
+      audioRef.current?.update(weights);
+
+      if (weights.activeChapterIndex !== activeChapterRef.current) {
+        activeChapterRef.current = weights.activeChapterIndex;
+        setActiveChapterIndex(weights.activeChapterIndex);
+      }
     };
 
     const onScroll = () => {
       if (!raf) {
-        raf = window.requestAnimationFrame(updateScroll);
+        raf = window.requestAnimationFrame(syncScroll);
       }
     };
 
-    updateScroll();
+    syncScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
     return () => {
@@ -118,11 +304,6 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
     };
   }, []);
 
-  // Sync generative Web Audio soundscape with chapter weights
-  useEffect(() => {
-    audioRef.current?.update(weights);
-  }, [weights]);
-
   useEffect(() => {
     return () => {
       audioRef.current?.dispose();
@@ -130,7 +311,7 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
     };
   }, []);
 
-  // Subtle unannounced keyboard discoveries (Shift+D diagnostics, Shift+B or typing "bvilder" blueprint mode)
+  // Subtle unannounced keyboard discoveries (Shift+D diagnostics, Shift+B / "bvilder" blueprint mode)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -177,10 +358,10 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
     const active = await audioRef.current.setMuted(!nextEnabled);
     setSoundEnabled(active);
     if (active) {
-      audioRef.current.update(weights);
+      audioRef.current.update(computeChapterWeights(progressValueRef.current));
       audioRef.current.triggerSubtleChime(440);
     }
-  }, [soundEnabled, weights]);
+  }, [soundEnabled]);
 
   const handleJumpToChapter = useCallback((chapterIndex: number) => {
     const chapter = NARRATIVE_CHAPTERS[chapterIndex];
@@ -191,13 +372,24 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
     const scrollable = Math.max(el.offsetHeight - window.innerHeight, 1);
     const targetY = sectionTop + chapter.targetProgress * scrollable;
 
+    progressValueRef.current = chapter.targetProgress;
+    activeChapterRef.current = chapterIndex;
+    setActiveChapterIndex(chapterIndex);
+    canvasRef.current?.setProgress(chapter.targetProgress);
+
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = `scaleX(${chapter.targetProgress})`;
+    }
+    if (progressTextRef.current) {
+      progressTextRef.current.textContent = `${Math.round(chapter.targetProgress * 100)}%`;
+    }
+
     window.scrollTo({
       top: targetY,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "auto"
         : "smooth",
     });
-    setProgress(chapter.targetProgress);
     audioRef.current?.triggerSubtleChime(392 + chapterIndex * 44);
   }, []);
 
@@ -210,6 +402,11 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
     }
   }, []);
 
+  const handleFallbackToStatic = useCallback(() => {
+    setWebglMounted(false);
+    setWebglTier("static");
+  }, []);
+
   const selectedModule =
     STUDIO_ARCHITECTURE_MODULES[focusedLayer ?? 1] ?? STUDIO_ARCHITECTURE_MODULES[1];
 
@@ -219,9 +416,7 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
       aria-label="BVILDER LABS Interactive Experience: From Thought to Reality"
       className="relative min-h-[290vh] border-b border-[var(--color-rule)] bg-[#07080a] md:min-h-[340vh]"
     >
-      {/* Sticky full-viewport laboratory canvas & narrative HUD */}
       <div className="sticky top-16 flex h-[calc(100svh-4rem)] min-h-[580px] flex-col justify-between overflow-hidden bg-[#07080a]">
-        {/* Deep obsidian radial vignette */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -232,34 +427,35 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
           }}
         />
 
-        {/* Real-time Three.js WebGL Layer (progressively enhanced after idle paint) */}
-        {webglReady ? (
+        {/* Real-time Three.js WebGL Layer (loaded strictly on hardware-capable devices after idle paint) */}
+        {webglMounted && webglTier !== "static" ? (
           <LazyLaboratoryCanvas
-            progress={progress}
-            activeChapterIndex={weights.activeChapterIndex}
+            ref={canvasRef}
+            initialTier={webglTier}
+            initialProgress={initialWebglProgress}
+            activeChapterIndex={activeChapterIndex}
             focusedLayer={focusedLayer}
             blueprintMode={blueprintMode}
             isVisible={isVisible}
+            onFallbackToStatic={handleFallbackToStatic}
             onTelemetry={setTelemetry}
             onCoreTap={handleCoreTap}
           />
         ) : (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center"
-          >
-            <div className="h-3 w-3 rounded-full bg-[var(--color-ivory)] shadow-[0_0_48px_12px_rgba(212,163,106,0.35)]" />
-          </div>
+          <StaticArchitecturalBackdrop
+            activeChapterIndex={activeChapterIndex}
+            focusedLayer={focusedLayer}
+            blueprintMode={blueprintMode}
+            onCoreTap={handleCoreTap}
+          />
         )}
 
-        {/* Restrained film-grain texture */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-[0.04]"
           style={{ backgroundImage: FILM_GRAIN_DATA_URI }}
         />
 
-        {/* Subtle architectural blueprint crosshair overlay when unlocked */}
         {blueprintMode ? (
           <div
             aria-hidden="true"
@@ -272,7 +468,7 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
           />
         ) : null}
 
-        {/* TOP HUD BAR — Persistent Skip-to-Projects & Sound Toggle */}
+        {/* TOP HUD BAR */}
         <div className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-6 pt-5">
           <button
             type="button"
@@ -326,7 +522,7 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
           </div>
         </div>
 
-        {/* CENTER / MAIN EDITORIAL NARRATIVE OVERLAY */}
+        {/* MAIN EDITORIAL NARRATIVE OVERLAY */}
         <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end px-6 pb-6 md:justify-center md:pb-0">
           <div className="grid gap-6 lg:grid-cols-12 lg:items-end">
             <div className="pointer-events-auto max-w-2xl lg:col-span-7">
@@ -342,7 +538,6 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
                 {activeChapter.subline}
               </p>
 
-              {/* Contextual Chapter Actions */}
               {activeChapter.id === "genesis" ? (
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <Link
@@ -382,7 +577,6 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
               ) : null}
             </div>
 
-            {/* CHAPTER-SPECIFIC INTERACTIVE PANELS */}
             <div className="pointer-events-auto lg:col-span-5">
               {activeChapter.id === "engineering" ? (
                 <div className="border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.84)] p-4 backdrop-blur-md sm:p-5">
@@ -391,11 +585,15 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
                       Interactive Stack Inspector
                     </span>
                     <span className="font-mono text-[10px] text-[var(--color-ivory-subtle)]">
-                      Drag scene to rotate
+                      {webglMounted ? "Drag scene to rotate" : "Select layer"}
                     </span>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-1.5" role="tablist" aria-label="Architecture layers">
+                  <div
+                    className="mt-3 grid grid-cols-2 gap-1.5"
+                    role="tablist"
+                    aria-label="Architecture layers"
+                  >
                     {STUDIO_ARCHITECTURE_MODULES.map((mod) => {
                       const active = focusedLayer === mod.layerIndex;
                       return (
@@ -461,7 +659,10 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
               {activeChapter.id === "intelligence" ? (
                 <div className="hidden border border-[var(--color-rule)] bg-[color:rgba(11,12,14,0.72)] p-4 backdrop-blur-md lg:block">
                   <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.16em] text-[var(--color-ivory-muted)] uppercase">
-                    <Compass className="h-3.5 w-3.5 text-[var(--color-brass)]" aria-hidden="true" />
+                    <Compass
+                      className="h-3.5 w-3.5 text-[var(--color-brass)]"
+                      aria-hidden="true"
+                    />
                     <span>Interactive Network Field</span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
@@ -474,7 +675,7 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
           </div>
         </div>
 
-        {/* BOTTOM CHAPTER SCRUBBER RAIL */}
+        {/* BOTTOM CHAPTER SCRUBBER RAIL (GPU-composited scaleX progress bar) */}
         <div className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-5">
           <div className="flex flex-col gap-3 border-t border-[var(--color-rule)] pt-4 sm:flex-row sm:items-center sm:justify-between">
             <nav
@@ -482,7 +683,7 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
               className="flex flex-wrap items-center gap-1.5 sm:gap-2"
             >
               {NARRATIVE_CHAPTERS.map((chapter, idx) => {
-                const active = idx === weights.activeChapterIndex;
+                const active = idx === activeChapterIndex;
                 return (
                   <button
                     key={chapter.id}
@@ -505,23 +706,26 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
             <div className="flex items-center gap-3 font-mono text-[10px] text-[var(--color-ivory-subtle)]">
               <div className="h-1 w-24 overflow-hidden bg-[var(--color-rule)]">
                 <div
-                  className="h-full transition-[width] duration-150"
+                  ref={progressBarRef}
+                  className="h-full origin-left will-change-transform"
                   style={{
-                    width: `${Math.round(progress * 100)}%`,
+                    transform: "scaleX(0)",
                     backgroundColor: blueprintMode ? "#8AD0EC" : "#D4A36A",
                   }}
                 />
               </div>
-              <span className="tabular-nums-clean">{Math.round(progress * 100)}%</span>
+              <span ref={progressTextRef} className="tabular-nums-clean">
+                0%
+              </span>
             </div>
           </div>
         </div>
 
-        {/* OPTIONAL UNANNOUNCED TECHNICAL DIAGNOSTIC HUD (Shift+D or triple-click chapter code) */}
+        {/* UNANNOUNCED LAB DIAGNOSTICS HUD (Shift+D or triple-click chapter telemetry) */}
         {diagnosticMode ? (
           <aside
             aria-label="Technical diagnostic telemetry"
-            className="absolute right-6 bottom-20 z-20 w-64 border border-[color:rgba(138,208,236,0.4)] bg-[color:rgba(7,8,10,0.92)] p-3.5 font-mono text-[10px] text-[#DCEEF5] backdrop-blur-md"
+            className="absolute top-16 left-6 z-20 w-64 border border-[color:rgba(138,208,236,0.4)] bg-[color:rgba(7,8,10,0.92)] p-3.5 font-mono text-[10px] text-[#DCEEF5] backdrop-blur-md"
           >
             <div className="flex items-center justify-between border-b border-[color:rgba(138,208,236,0.22)] pb-2">
               <span className="tracking-[0.16em] text-[#8AD0EC] uppercase">
@@ -537,14 +741,22 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
             </div>
             <dl className="mt-2.5 space-y-1.5 tabular-nums-clean">
               <div className="flex justify-between">
+                <dt className="text-[var(--color-ivory-subtle)]">TIER</dt>
+                <dd className="uppercase">{telemetry?.qualityTier ?? webglTier}</dd>
+              </div>
+              <div className="flex justify-between">
                 <dt className="text-[var(--color-ivory-subtle)]">FPS / TARGET</dt>
                 <dd>
                   {telemetry?.fps ?? "—"} / {telemetry?.targetFps ?? "—"}
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-[var(--color-ivory-subtle)]">QUALITY</dt>
-                <dd className="uppercase">{telemetry?.qualityTier ?? "static"}</dd>
+                <dt className="text-[var(--color-ivory-subtle)]">P95 FRAME</dt>
+                <dd>{telemetry ? `${telemetry.p95FrameMs}ms` : "—"}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[var(--color-ivory-subtle)]">DROPPED</dt>
+                <dd>{telemetry?.droppedFrames ?? 0}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[var(--color-ivory-subtle)]">PARTICLES</dt>
@@ -553,10 +765,6 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
               <div className="flex justify-between">
                 <dt className="text-[var(--color-ivory-subtle)]">CAM Z</dt>
                 <dd>{telemetry?.cameraZ ?? "—"}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[var(--color-ivory-subtle)]">PROGRESS</dt>
-                <dd>{progress.toFixed(3)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[var(--color-ivory-subtle)]">BLUEPRINT</dt>
