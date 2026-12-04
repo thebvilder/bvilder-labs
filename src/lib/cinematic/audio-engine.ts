@@ -125,6 +125,18 @@ export class GenerativeAudioEngine {
         this.muted = true;
         return false;
       }
+
+      // iOS Safari unlock: trigger a 1-sample silent buffer synchronously in user gesture
+      try {
+        const silentBuffer = this.ctx.createBuffer(1, 1, 22050);
+        const unlockSource = this.ctx.createBufferSource();
+        unlockSource.buffer = silentBuffer;
+        unlockSource.connect(this.ctx.destination);
+        unlockSource.start(0);
+      } catch {
+        // Non-critical if already unlocked
+      }
+
       if (this.ctx.state === "suspended") {
         await this.ctx.resume();
       }

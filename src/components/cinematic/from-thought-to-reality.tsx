@@ -45,6 +45,29 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
   const [diagnosticMode, setDiagnosticMode] = useState(false);
   const [blueprintMode, setBlueprintMode] = useState(false);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
+  const [webglReady, setWebglReady] = useState(false);
+
+  // Defer WebGL hydration until after initial interactive paint for low mobile TBT
+  useEffect(() => {
+    let cancelled = false;
+    const enable = () => {
+      if (!cancelled) setWebglReady(true);
+    };
+
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(enable, { timeout: 1200 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
+    }
+
+    const timer = setTimeout(enable, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
 
   const weights = computeChapterWeights(progress);
   const activeChapter =
@@ -209,16 +232,25 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
           }}
         />
 
-        {/* Real-time Three.js WebGL Layer (lazy-loaded client-side only) */}
-        <LazyLaboratoryCanvas
-          progress={progress}
-          activeChapterIndex={weights.activeChapterIndex}
-          focusedLayer={focusedLayer}
-          blueprintMode={blueprintMode}
-          isVisible={isVisible}
-          onTelemetry={setTelemetry}
-          onCoreTap={handleCoreTap}
-        />
+        {/* Real-time Three.js WebGL Layer (progressively enhanced after idle paint) */}
+        {webglReady ? (
+          <LazyLaboratoryCanvas
+            progress={progress}
+            activeChapterIndex={weights.activeChapterIndex}
+            focusedLayer={focusedLayer}
+            blueprintMode={blueprintMode}
+            isVisible={isVisible}
+            onTelemetry={setTelemetry}
+            onCoreTap={handleCoreTap}
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+          >
+            <div className="h-3 w-3 rounded-full bg-[var(--color-ivory)] shadow-[0_0_48px_12px_rgba(212,163,106,0.35)]" />
+          </div>
+        )}
 
         {/* Restrained film-grain texture */}
         <div
@@ -267,7 +299,11 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
               type="button"
               onClick={handleToggleSound}
               aria-pressed={soundEnabled}
-              aria-label={soundEnabled ? "Mute ambient soundscape" : "Enable ambient soundscape"}
+              aria-label={
+                soundEnabled
+                  ? "Sound On — Mute ambient soundscape"
+                  : "Sound Off — Enable ambient soundscape"
+              }
               className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--color-rule)] bg-[color:rgba(11,12,14,0.72)] px-3 py-1.5 font-mono text-[10px] tracking-[0.14em] text-[var(--color-ivory-muted)] uppercase backdrop-blur-sm transition-colors hover:border-[var(--color-rule-strong)] hover:text-[var(--color-ivory)]"
             >
               {soundEnabled ? (
@@ -501,8 +537,10 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
             </div>
             <dl className="mt-2.5 space-y-1.5 tabular-nums-clean">
               <div className="flex justify-between">
-                <dt className="text-[var(--color-ivory-subtle)]">FPS</dt>
-                <dd>{telemetry?.fps ?? "—"}</dd>
+                <dt className="text-[var(--color-ivory-subtle)]">FPS / TARGET</dt>
+                <dd>
+                  {telemetry?.fps ?? "—"} / {telemetry?.targetFps ?? "—"}
+                </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[var(--color-ivory-subtle)]">QUALITY</dt>

@@ -40,16 +40,11 @@ export async function generateMetadata({
       title: `${project.name} | ${SITE_CONFIG.name}`,
       description: project.summary,
       url: `/projects/${project.slug}`,
-      images: project.screenshots[0]
-        ? [
-            {
-              url: project.screenshots[0].src,
-              width: project.screenshots[0].width,
-              height: project.screenshots[0].height,
-              alt: project.screenshots[0].alt,
-            },
-          ]
-        : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${project.name} | ${SITE_CONFIG.name}`,
+      description: project.summary,
     },
   };
 }

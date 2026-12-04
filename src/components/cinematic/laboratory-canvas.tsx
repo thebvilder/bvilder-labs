@@ -128,6 +128,7 @@ export function LaboratoryCanvas({
       engine = new LaboratoryWebGLEngine({
         container,
         onContextLost: () => setFallbackReason("context-lost"),
+        onContextRestored: () => setFallbackReason(null),
         onTelemetry,
       });
     } catch {

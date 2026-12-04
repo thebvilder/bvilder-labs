@@ -13,6 +13,7 @@ import {
 
 export interface TelemetrySnapshot {
   fps: number;
+  targetFps: 30 | 60;
   qualityTier: QualityProfile["tier"];
   particleCount: number;
   cameraZ: number;
@@ -23,6 +24,7 @@ export interface TelemetrySnapshot {
 interface EngineOptions {
   container: HTMLElement;
   onContextLost?: () => void;
+  onContextRestored?: () => void;
   onTelemetry?: (snapshot: TelemetrySnapshot) => void;
 }
 
@@ -36,11 +38,9 @@ function seededRandom(seed: number): () => number {
 
 /**
  * Single-context modular Three.js WebGL engine powering "From Thought to Reality".
- * - GPU-accelerated particle morphing across all 5 chapters via custom GLSL shaders
- * - Procedural 3D network topology (Intelligence & Beyond)
- * - Instanced translucent metallic/glass architectural monolith (Engineering & The Lab)
- * - Interactive drag-to-rotate with inertial damping & pointer attraction
- * - Automatic offscreen/hidden-tab suspension & adaptive DPR quality scaling
+ * - Targets smooth 60 FPS on capable desktop/mobile GPUs and stable 30 FPS on low-power devices
+ * - Adaptive runtime FPS governor steps down DPR & cadence cleanly if sustained frame drops occur
+ * - Safari/iOS-safe WebGL initialization, context-loss/restore handlers, and deterministic GPU disposal
  */
 export class LaboratoryWebGLEngine {
   private readonly container: HTMLElement;
@@ -59,6 +59,9 @@ export class LaboratoryWebGLEngine {
   private readonly networkMaterial: THREE.LineBasicMaterial;
 
   private readonly architectureGroup: THREE.Group;
+  private readonly plateGeometry: THREE.BoxGeometry;
+  private readonly plateEdgesGeometry: THREE.EdgesGeometry;
+  private readonly conduitGeometry: THREE.BufferGeometry;
   private readonly instancedNodes: THREE.InstancedMesh;
   private readonly layerPlates: THREE.Mesh[] = [];
   private readonly layerEdges: THREE.LineSegments[] = [];
@@ -67,6 +70,11 @@ export class LaboratoryWebGLEngine {
   private rafId: number | null = null;
   private disposed = false;
   private paused = false;
+
+  private targetFps: 30 | 60;
+  private activeDpr: number;
+  private lastRenderTime = 0;
+  private slowWindows = 0;
 
   private targetProgress = 0;
   private smoothProgress = 0;
@@ -79,7 +87,6 @@ export class LaboratoryWebGLEngine {
   private dragRotTarget = new THREE.Vector2(0, 0);
   private dragRotSmooth = new THREE.Vector2(0, 0);
 
-  private clock = new THREE.Clock();
   private elapsed = 0;
   private frameCounter = 0;
   private fpsWindowStart = performance.now();
@@ -87,6 +94,7 @@ export class LaboratoryWebGLEngine {
   private readonly onTelemetry?: (snapshot: TelemetrySnapshot) => void;
   private readonly handleResizeBound: () => void;
   private readonly handleContextLostBound: (e: Event) => void;
+  private readonly handleContextRestoredBound: () => void;
 
   constructor(options: EngineOptions) {
     this.container = options.container;
@@ -96,16 +104,22 @@ export class LaboratoryWebGLEngine {
     const height = Math.max(options.container.clientHeight, 320);
     const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
     const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    const isMobileViewport = width < 768;
 
     this.quality = detectQualityProfile(width, cores, dpr);
+    this.targetFps = this.quality.tier === "low" ? 30 : 60;
+    this.activeDpr = this.quality.maxDpr;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: this.quality.antialias,
       alpha: true,
-      powerPreference: "high-performance",
+      // Safari/iOS WebKit avoids aggressive GPU context eviction with "default" power preference on mobile
+      powerPreference: isMobileViewport ? "default" : "high-performance",
+      failIfMajorPerformanceCaveat: false,
+      preserveDrawingBuffer: false,
       stencil: false,
     });
-    this.renderer.setPixelRatio(this.quality.maxDpr);
+    this.renderer.setPixelRatio(this.activeDpr);
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -119,9 +133,22 @@ export class LaboratoryWebGLEngine {
       this.paused = true;
       options.onContextLost?.();
     };
+    this.handleContextRestoredBound = () => {
+      this.paused = false;
+      this.lastRenderTime = performance.now();
+      options.onContextRestored?.();
+      if (!this.disposed && this.rafId === null) {
+        this.startLoop();
+      }
+    };
     this.renderer.domElement.addEventListener(
       "webglcontextlost",
       this.handleContextLostBound,
+      false
+    );
+    this.renderer.domElement.addEventListener(
+      "webglcontextrestored",
+      this.handleContextRestoredBound,
       false
     );
 
@@ -133,7 +160,6 @@ export class LaboratoryWebGLEngine {
     this.camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 80);
     this.camera.position.set(0, 0.15, 7.6);
 
-    // Physically inspired directional + warm rim lighting for the architectural monolith
     const ambient = new THREE.AmbientLight(0xd8d3c8, 0.45);
     const keyLight = new THREE.DirectionalLight(0xf4f1ea, 1.25);
     keyLight.position.set(5, 7, 6);
@@ -177,7 +203,6 @@ export class LaboratoryWebGLEngine {
     const layerArr = new Float32Array(count);
     const accentArr = new Float32Array(count);
 
-    // Precompute cluster centers for Intelligence & Beyond
     const networkNodes: THREE.Vector3[] = [];
     for (let n = 0; n < this.quality.networkNodeCount; n++) {
       const phi = Math.acos(1 - (2 * (n + 0.5)) / this.quality.networkNodeCount);
@@ -200,7 +225,6 @@ export class LaboratoryWebGLEngine {
       scaleArr[i] = 0.65 + rand() * 1.35;
       accentArr[i] = rand();
 
-      // Chapter 01 — Genesis: dense luminous seed nucleus + quiet dust veil
       const gRadius = i < count * 0.55 ? Math.pow(rand(), 2.2) * 0.95 : 1.1 + rand() * 3.8;
       const gTheta = rand() * Math.PI * 2;
       const gPhi = Math.acos(2 * rand() - 1);
@@ -208,14 +232,12 @@ export class LaboratoryWebGLEngine {
       genesisArr[i3 + 1] = gRadius * Math.cos(gPhi);
       genesisArr[i3 + 2] = gRadius * Math.sin(gPhi) * Math.sin(gTheta);
 
-      // Chapter 02 — Intelligence: organized 3D living neural clusters
       const anchor = networkNodes[i % networkNodes.length];
       const jitter = 0.38 * Math.pow(rand(), 1.4);
       intelligenceArr[i3] = anchor.x + (rand() - 0.5) * jitter;
       intelligenceArr[i3 + 1] = anchor.y + (rand() - 0.5) * jitter;
       intelligenceArr[i3 + 2] = anchor.z + (rand() - 0.5) * jitter;
 
-      // Chapter 03 & 04 — Engineering: 4 stratified horizontal architectural decks
       const layerY = -1.25 + layer * 0.84;
       const gridCols = 14;
       const cell = Math.floor(i / 4);
@@ -225,7 +247,6 @@ export class LaboratoryWebGLEngine {
       engineeringArr[i3 + 1] = layerY + (rand() - 0.5) * 0.08;
       engineeringArr[i3 + 2] = gz + (rand() - 0.5) * 0.08;
 
-      // Chapter 05 — Beyond: expansive orbital horizon / connected ecosystem
       const arm = i % 5;
       const armAngle = (arm / 5) * Math.PI * 2;
       const dist = 1.4 + Math.pow(rand(), 0.78) * 6.4;
@@ -269,7 +290,7 @@ export class LaboratoryWebGLEngine {
       blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
-        uPixelRatio: { value: this.quality.maxDpr },
+        uPixelRatio: { value: this.activeDpr },
         uGenesis: { value: 1 },
         uIntelligence: { value: 0 },
         uEngineering: { value: 0 },
@@ -284,7 +305,7 @@ export class LaboratoryWebGLEngine {
     const points = new THREE.Points(this.particleGeometry, this.particleMaterial);
     this.rootGroup.add(points);
 
-    // 3. Procedural 3D Network Connections (Intelligence & Beyond)
+    // 3. Procedural 3D Network Connections
     const edgeCoords: number[] = [];
     for (let i = 0; i < networkNodes.length; i++) {
       let connections = 0;
@@ -316,13 +337,13 @@ export class LaboratoryWebGLEngine {
     this.networkLines = new THREE.LineSegments(lineGeo, this.networkMaterial);
     this.rootGroup.add(this.networkLines);
 
-    // 4. Physically Inspired 4-Layer Architectural Monolith (Engineering & The Lab)
+    // 4. Physically Inspired 4-Layer Architectural Monolith
     this.architectureGroup = new THREE.Group();
     this.architectureGroup.visible = false;
     this.rootGroup.add(this.architectureGroup);
 
-    const plateGeo = new THREE.BoxGeometry(3.55, 0.055, 2.35);
-    const edgesGeo = new THREE.EdgesGeometry(plateGeo);
+    this.plateGeometry = new THREE.BoxGeometry(3.55, 0.055, 2.35);
+    this.plateEdgesGeometry = new THREE.EdgesGeometry(this.plateGeometry);
 
     for (let l = 0; l < 4; l++) {
       const y = -1.25 + l * 0.84;
@@ -333,7 +354,7 @@ export class LaboratoryWebGLEngine {
         transparent: true,
         opacity: 0.34,
       });
-      const plate = new THREE.Mesh(plateGeo, plateMat);
+      const plate = new THREE.Mesh(this.plateGeometry, plateMat);
       plate.position.y = y;
       this.architectureGroup.add(plate);
       this.layerPlates.push(plate);
@@ -343,13 +364,12 @@ export class LaboratoryWebGLEngine {
         transparent: true,
         opacity: 0.5,
       });
-      const wireframe = new THREE.LineSegments(edgesGeo, edgeMat);
+      const wireframe = new THREE.LineSegments(this.plateEdgesGeometry, edgeMat);
       wireframe.position.y = y;
       this.architectureGroup.add(wireframe);
       this.layerEdges.push(wireframe);
     }
 
-    // Instanced computational nodes embedded on each architectural layer
     const nodeGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     const nodeMat = new THREE.MeshStandardMaterial({
       color: 0xe8e2d6,
@@ -380,7 +400,6 @@ export class LaboratoryWebGLEngine {
     this.instancedNodes.instanceMatrix.needsUpdate = true;
     this.architectureGroup.add(this.instancedNodes);
 
-    // Vertical data-flow conduits connecting the 4 layers
     const conduitPoints: number[] = [];
     const pillarCoords: Array<[number, number]> = [
       [-1.35, -0.82],
@@ -392,8 +411,8 @@ export class LaboratoryWebGLEngine {
     for (const [px, pz] of pillarCoords) {
       conduitPoints.push(px, -1.25, pz, px, 1.27, pz);
     }
-    const conduitGeo = new THREE.BufferGeometry();
-    conduitGeo.setAttribute(
+    this.conduitGeometry = new THREE.BufferGeometry();
+    this.conduitGeometry.setAttribute(
       "position",
       new THREE.Float32BufferAttribute(conduitPoints, 3)
     );
@@ -402,11 +421,12 @@ export class LaboratoryWebGLEngine {
       transparent: true,
       opacity: 0.42,
     });
-    const conduits = new THREE.LineSegments(conduitGeo, this.conduitMaterial);
+    const conduits = new THREE.LineSegments(this.conduitGeometry, this.conduitMaterial);
     this.architectureGroup.add(conduits);
 
     this.handleResizeBound = this.handleResize.bind(this);
     window.addEventListener("resize", this.handleResizeBound, { passive: true });
+    this.lastRenderTime = performance.now();
     this.startLoop();
   }
 
@@ -443,7 +463,7 @@ export class LaboratoryWebGLEngine {
   public setPaused(paused: boolean): void {
     this.paused = paused;
     if (!paused && !this.disposed && this.rafId === null) {
-      this.clock.getDelta();
+      this.lastRenderTime = performance.now();
       this.startLoop();
     }
   }
@@ -458,7 +478,7 @@ export class LaboratoryWebGLEngine {
   }
 
   private startLoop(): void {
-    const tick = () => {
+    const tick = (now: number) => {
       if (this.disposed) return;
       if (this.paused) {
         this.rafId = null;
@@ -467,20 +487,26 @@ export class LaboratoryWebGLEngine {
 
       this.rafId = window.requestAnimationFrame(tick);
 
-      const delta = Math.min(this.clock.getDelta(), 0.05);
+      // Frame-cadence governor: 60 FPS on capable devices, stable 30 FPS on low-power tiers
+      const minIntervalMs = this.targetFps === 30 ? 32 : 14;
+      const frameDeltaMs = now - this.lastRenderTime;
+      if (frameDeltaMs < minIntervalMs) {
+        return;
+      }
+      this.lastRenderTime = now;
+
+      const delta = Math.min(frameDeltaMs / 1000, 0.05);
+      const dampScale = Math.min(1, delta * 60);
       this.elapsed += delta;
 
-      // Smooth interpolation
-      this.smoothProgress += (this.targetProgress - this.smoothProgress) * 0.085;
-      this.pointerSmooth.lerp(this.pointerTarget, 0.075);
-      this.dragRotSmooth.lerp(this.dragRotTarget, 0.08);
-      // Gentle return toward neutral vertical tilt
-      this.dragRotTarget.x *= 0.992;
+      this.smoothProgress += (this.targetProgress - this.smoothProgress) * (0.085 * dampScale);
+      this.pointerSmooth.lerp(this.pointerTarget, Math.min(1, 0.075 * dampScale));
+      this.dragRotSmooth.lerp(this.dragRotTarget, Math.min(1, 0.08 * dampScale));
+      this.dragRotTarget.x *= Math.pow(0.992, dampScale);
 
       const weights = computeChapterWeights(this.smoothProgress);
       const engPresence = Math.min(1, weights.engineering + weights.lab * 0.75);
 
-      // Update particle shader uniforms
       const pu = this.particleMaterial.uniforms;
       pu.uTime.value = this.elapsed;
       pu.uGenesis.value = weights.genesis;
@@ -492,7 +518,6 @@ export class LaboratoryWebGLEngine {
       pu.uBlueprint.value = this.blueprintMode ? 1 : 0;
       (pu.uPointer.value as THREE.Vector2).copy(this.pointerSmooth);
 
-      // Update Genesis singularity core
       this.singularityMaterial.uniforms.uTime.value = this.elapsed;
       this.singularityMaterial.uniforms.uBlueprint.value = this.blueprintMode ? 1 : 0;
       const coreOpacity = Math.max(0, weights.genesis * 0.95 + weights.intelligence * 0.25);
@@ -505,7 +530,6 @@ export class LaboratoryWebGLEngine {
       );
       this.singularityMesh.lookAt(this.camera.position);
 
-      // Update 3D living network lines
       const netOpacity = Math.min(
         0.48,
         weights.intelligence * 0.42 + weights.beyond * 0.16 + (this.blueprintMode ? 0.14 : 0)
@@ -515,7 +539,6 @@ export class LaboratoryWebGLEngine {
       const netScale = 0.85 + weights.intelligence * 0.22 + weights.beyond * 0.6;
       this.networkLines.scale.setScalar(netScale);
 
-      // Update Architectural Monolith
       this.architectureGroup.visible = engPresence > 0.03;
       if (this.architectureGroup.visible) {
         const archScale = 0.72 + engPresence * 0.28;
@@ -526,7 +549,7 @@ export class LaboratoryWebGLEngine {
           const edge = this.layerEdges[l];
           const isFocused = this.focusedLayer === l;
           const targetY = -1.25 + l * 0.84 + (isFocused ? 0.14 : 0);
-          plate.position.y += (targetY - plate.position.y) * 0.12;
+          plate.position.y += (targetY - plate.position.y) * Math.min(1, 0.12 * dampScale);
           edge.position.y = plate.position.y;
 
           const plateMat = plate.material as THREE.MeshStandardMaterial;
@@ -552,7 +575,6 @@ export class LaboratoryWebGLEngine {
         this.conduitMaterial.opacity = engPresence * 0.45;
       }
 
-      // Scroll-linked camera choreography (portrait-aware FOV distance)
       const isPortrait = this.camera.aspect < 0.85;
       const baseZ = isPortrait ? 9.4 : 7.2;
       const targetZ =
@@ -565,12 +587,12 @@ export class LaboratoryWebGLEngine {
         0.1 + weights.engineering * 0.85 + weights.beyond * 1.15 - this.pointerSmooth.y * 0.35;
       const targetX = this.pointerSmooth.x * 0.55 + weights.lab * 0.45;
 
-      this.camera.position.x += (targetX - this.camera.position.x) * 0.06;
-      this.camera.position.y += (targetY - this.camera.position.y) * 0.06;
-      this.camera.position.z += (targetZ - this.camera.position.z) * 0.06;
+      const camLerp = Math.min(1, 0.06 * dampScale);
+      this.camera.position.x += (targetX - this.camera.position.x) * camLerp;
+      this.camera.position.y += (targetY - this.camera.position.y) * camLerp;
+      this.camera.position.z += (targetZ - this.camera.position.z) * camLerp;
       this.camera.lookAt(0, weights.engineering * 0.05, 0);
 
-      // Gentle autonomous + interactive rotation
       const autoYaw = this.elapsed * (0.065 + weights.beyond * 0.045);
       this.rootGroup.rotation.y = autoYaw + this.dragRotSmooth.y;
       this.rootGroup.rotation.x =
@@ -578,15 +600,32 @@ export class LaboratoryWebGLEngine {
 
       this.renderer.render(this.scene, this.camera);
 
-      // Telemetry sampling every ~30 frames
+      // Adaptive performance monitoring every 600ms
       this.frameCounter++;
-      const now = performance.now();
-      if (now - this.fpsWindowStart >= 500) {
+      if (now - this.fpsWindowStart >= 600) {
         this.currentFps = Math.round((this.frameCounter * 1000) / (now - this.fpsWindowStart));
         this.frameCounter = 0;
         this.fpsWindowStart = now;
+
+        // Auto-downshift DPR & cadence to stable 30 FPS on struggling GPUs
+        if (this.currentFps < 26) {
+          this.slowWindows++;
+          if (this.slowWindows >= 3) {
+            this.slowWindows = 0;
+            if (this.activeDpr > 1) {
+              this.activeDpr = Math.max(1, Number((this.activeDpr * 0.8).toFixed(2)));
+              this.renderer.setPixelRatio(this.activeDpr);
+              this.particleMaterial.uniforms.uPixelRatio.value = this.activeDpr;
+            }
+            this.targetFps = 30;
+          }
+        } else {
+          this.slowWindows = 0;
+        }
+
         this.onTelemetry?.({
           fps: this.currentFps,
+          targetFps: this.targetFps,
           qualityTier: this.quality.tier,
           particleCount: this.quality.particleCount,
           cameraZ: Number(this.camera.position.z.toFixed(2)),
@@ -610,6 +649,10 @@ export class LaboratoryWebGLEngine {
       "webglcontextlost",
       this.handleContextLostBound
     );
+    this.renderer.domElement.removeEventListener(
+      "webglcontextrestored",
+      this.handleContextRestoredBound
+    );
 
     this.particleGeometry.dispose();
     this.particleMaterial.dispose();
@@ -617,16 +660,17 @@ export class LaboratoryWebGLEngine {
     this.singularityMaterial.dispose();
     this.networkLines.geometry.dispose();
     this.networkMaterial.dispose();
+    this.plateGeometry.dispose();
+    this.plateEdgesGeometry.dispose();
+    this.conduitGeometry.dispose();
+    this.conduitMaterial.dispose();
     this.instancedNodes.geometry.dispose();
     (this.instancedNodes.material as THREE.Material).dispose();
-    this.conduitMaterial.dispose();
 
     for (const plate of this.layerPlates) {
-      plate.geometry.dispose();
       (plate.material as THREE.Material).dispose();
     }
     for (const edge of this.layerEdges) {
-      edge.geometry.dispose();
       (edge.material as THREE.Material).dispose();
     }
 
