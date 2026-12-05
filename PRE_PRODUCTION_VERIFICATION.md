@@ -20,6 +20,8 @@ All local runs measured against compiled production server (`next start`, `127.0
 | **RC2 Optimized (`v1.1.0-rc2`)** `/projects/treasury-guard` | **Mobile** | **97** | **100** | **100** | **100** | **1.1s** | **1.1s** | **180ms** | **0** | **515 KiB** |
 | **RC3 Post-Activation Hardened (`v1.1.0-rc3`)** `/` (Local) | **Desktop** | **100** | **100** | **100** | **100** | **0.4s** | **0.4s** | **20ms** | **0** | **545 KiB** |
 | **RC3 Post-Activation Hardened (`v1.1.0-rc3`)** `/` (Local) | **Mobile** | **92** | **100** | **100** | **100** | **1.1s** | **1.1s** | **340ms** | **0** | **505 KiB** |
+| **Neon Studio + ISR (`v1.2.0-rc1`)** `/` (Local) | **Desktop** | **100** | **100** | **100** | **100** | **0.3s** | **0.3s** | **30ms** | **0** | **561 KiB** |
+| **Neon Studio + ISR (`v1.2.0-rc1`)** `/` (Local) | **Mobile** | **94** | **100** | **100** | **100** | **1.0s** | **1.0s** | **280ms** | **0** | **520 KiB** |
 
 ### Key Measured Improvements (RC1 → RC2)
 - **Home Mobile Performance:** `71` → **`95–98`** (`+24` to `+27` points)
@@ -73,11 +75,11 @@ Using Next.js `<Link>` client-side navigations (`/` → `/projects` → `/projec
 - **Authenticated Live Vercel Preview Verification (`vercel curl` + live browser, Deployment Protection intact):**
   - Verified `HTTP/2 200`, full CSP, HSTS, COOP/CORP, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex`, and `/api/health` (`persistenceMode: "neon-postgresql"`) on `https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app`.
   - **Live Interactive Owner GitHub OAuth Verified:** Confirmed `studio.auth_success` for `@thebvilder` (`2026-12-04T21:32:16Z`, `dpl_9tjsq3GDdrDwWJah7PUkgHYQPoYo`) with full Editorial Desk access; verified `POST /api/auth/logout` same-origin enforcement (`403` cross-origin, `200` clearing `bvilder_studio_session` with `Max-Age=0; Secure; HttpOnly; SameSite=lax`) and immediate `401` on subsequent `/api/studio/content` requests.
-  - **Hardened Git-Backed `/studio` Persistence:** Direct writes to `main`/`master` are hard-blocked (`HTTP 403`), hosted deployments without `GITHUB_CONTENT_TOKEN` fail closed cleanly (`HTTP 503`), and non-`main` Git-backed branches support live read-after-write and draft-only deletion (`DELETE /api/studio/content`).
-  - **Preview Env Var Hygiene:** Removed unused mistyped key `Ov23liSyLe0VEIFoiIVQ`; all 6 active Preview variables verified scoped strictly to Preview while Production (`main`) remains completely untouched (`content-repository-only`, `Fail-Closed Mode Active`).
+  - **Permanent Neon-Backed `/studio` Architecture (Zero GitHub Write Tokens):** Eliminated `GITHUB_CONTENT_TOKEN` completely so hosted editorial writes can never mutate production source code. Implemented versioned idempotent migrations (`db/migrations/001_contact_inquiries.sql`, `002_studio_content_and_revisions.sql`, `scripts/migrate-db.mjs`), least-privilege runtime DB role template (`db/roles.sql`), atomic CTE optimistic-concurrency saves/restores/draft-deletions (`src/lib/studio-db.ts`), revision diff & restore UI (`src/app/api/studio/revisions/route.ts`), ISR (`revalidate = 300`) with targeted `revalidatePath()` invalidation, and automatic Git baseline fallback during Neon outages.
+  - **Preview Env Var Hygiene:** Removed unused mistyped key `Ov23liSyLe0VEIFoiIVQ`; all active Preview variables verified scoped strictly to Preview while Production (`main`) remains completely untouched (`content-repository-only`, `Fail-Closed Mode Active`).
 
 ## 5. Remaining Honest Limitations
 
 - Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) testing have **not** yet been run on physical hardware—only macOS Intel Iris Plus 645 Metal Chrome and 2×/4×-throttled mobile emulation have been measured.
-- Live hosted cross-deployment GitHub Contents API draft save/delete testing requires provisioning a least-privilege fine-grained PAT (`GITHUB_CONTENT_TOKEN`, scoped exclusively to `Contents: Read & Write` on `thebvilder/bvilder-labs`) targeting a non-`main` branch (`GITHUB_CONTENT_BRANCH=feature/cinematic-experience`).
+- Applying `002_studio_content_and_revisions.sql` + idempotent Git seeding (`npm run db:migrate -- --cleanup-synthetic-inquiries`) against the live `bvilder-labs-studio` Preview database requires the founder's terminal (because `DATABASE_URL` is stored as a Hidden Secret in Vercel), followed by the live interactive `/studio` draft create → edit → redeploy → retrieve → restore → delete walkthrough.
 - Production Neon DB, Production GitHub OAuth App (`BVILDER LABS Studio (Production)`), commercial hosting tier choice, and `bvilderlabs.com` purchase await explicit founder approval before merging PR #1.
