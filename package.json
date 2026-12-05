@@ -16,7 +16,11 @@
     "db:setup-role": "node scripts/setup-runtime-role.mjs",
     "studio:sync": "node scripts/studio-sync.mjs",
     "check:bundles": "node scripts/check-bundle-budget.mjs",
-    "check": "npm run typecheck && npm run validate:content && npm run lint && npm test"
+    "check": "npm run typecheck && npm run validate:content && npm run lint && npm test",
+    "dev:vinext": "vite dev --port 3001",
+    "build:vinext": "vite build",
+    "start:vinext": "wrangler dev --config dist/server/wrangler.json",
+    "deploy:vinext": "vinext-cloudflare deploy --config dist/server/wrangler.json"
   },
   "engines": {
     "node": ">=20.9.0"
@@ -29,7 +33,10 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "^0.187.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "vinext": "latest",
+    "react-server-dom-webpack": "latest",
+    "@vinext/cloudflare": "latest"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
@@ -42,6 +49,12 @@
     "tailwindcss": "^4.1.0",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
-    "vitest": "^3.1.3"
-  }
+    "vitest": "^5.1.2",
+    "vite": "latest",
+    "@vitejs/plugin-react": "latest",
+    "@vitejs/plugin-rsc": "latest",
+    "@cloudflare/vite-plugin": "1",
+    "wrangler": "latest"
+  },
+  "type": "module"
 }

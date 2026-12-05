@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bvilder-labs-vinext-eval",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "./cloudflare/vinext-eval-worker.ts",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "dist/client",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "images": {
+    "binding": "IMAGES"
+  },
+  "vars": {
+    "CLOUDFLARE_WORKERS": "1",
+    "NEXT_PUBLIC_SITE_URL": "https://bvilder-labs-vinext-eval.bvilder-labs.workers.dev"
+  }
+}
