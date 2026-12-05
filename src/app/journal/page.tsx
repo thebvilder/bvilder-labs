@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { getAllJournalEntries } from "@/lib/content";
 
-export const revalidate = 300;
+export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Build Journal",

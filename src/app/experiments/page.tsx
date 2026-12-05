@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { getAllExperiments } from "@/lib/content";
 
-export const revalidate = 300;
+export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Experiments",

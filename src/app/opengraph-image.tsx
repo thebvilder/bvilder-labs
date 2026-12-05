@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 
+export const dynamic = "force-static";
 export const alt =
   "BVILDER LABS — Independent research and product development. Built to work.";
 export const size = {

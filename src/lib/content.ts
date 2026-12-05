@@ -1,6 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
-import { getStudioStorageStatus, isHostedDeploymentRuntime } from "./auth";
+import { getStudioStorageStatus, isHostedDeploymentRuntime } from "./auth-config";
 import {
   experimentSchema,
   journalEntrySchema,

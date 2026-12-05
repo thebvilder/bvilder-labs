@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { isHostedDeploymentRuntime } from "./auth";
+import { isHostedDeploymentRuntime } from "./auth-config";
 import type { ContactSubmission } from "./content-schema";
 
 export interface StoredInquiryResult {

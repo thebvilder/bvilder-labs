@@ -50,23 +50,32 @@ const securityHeaders = [
   },
 ];
 
+const isStaticExport = process.env.STATIC_EXPORT === "1";
+
 const nextConfig: NextConfig = {
+  ...(isStaticExport ? { output: "export" as const } : {}),
   poweredByHeader: false,
   reactStrictMode: true,
   experimental: {
     turbopackPluginRuntimeStrategy: "workerThreads",
   },
-  images: {
-    formats: ["image/avif", "image/webp"],
-  },
-  async headers() {
-    return [
-      {
-        source: "/(.*)",
-        headers: securityHeaders,
+  images: isStaticExport
+    ? { unoptimized: true }
+    : {
+        formats: ["image/avif", "image/webp"],
       },
-    ];
-  },
+  ...(isStaticExport
+    ? {}
+    : {
+        async headers() {
+          return [
+            {
+              source: "/(.*)",
+              headers: securityHeaders,
+            },
+          ];
+        },
+      }),
 };
 
 export default nextConfig;

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ProjectsCatalog } from "@/components/projects-catalog";
 import { getAllProjects } from "@/lib/content";
 
-export const revalidate = 300;
+export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Projects",

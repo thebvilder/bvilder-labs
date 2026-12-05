@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getAllResearch, getResearchBySlug } from "@/lib/content";
 import { getSiteUrl, SITE_CONFIG } from "@/lib/site";
 
-export const revalidate = 300;
+export const dynamic = "force-static";
 
 export async function generateStaticParams() {
   const articles = await getAllResearch();

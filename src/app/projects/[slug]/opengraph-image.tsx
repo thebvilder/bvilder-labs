@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getAllProjects, getProjectBySlug } from "@/lib/content";
 
+export const dynamic = "force-static";
 export const alt = "BVILDER LABS Project Case Study";
 export const size = {
   width: 1200,
