@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-05T13:10:00Z",
+  "studio": "BVILDER LABS",
+  "governancePolicy": {
+    "strictProjectIsolation": true,
+    "sharedCredentialsPermitted": false,
+    "privacyBoundary": "Security research activities are strictly isolated from personal or artist identities.",
+    "authoritativeDocs": [
+      "AGENTS.md",
+      "ENGINEERING_STANDARDS.md",
+      "DECISIONS.md",
+      "PROJECT_STATE.json",
+      "TASK_QUEUE.json",
+      "STUDIO_REGISTRY.json"
+    ]
+  },
+  "projects": [
+    {
+      "id": "bvilder-labs",
+      "name": "BVILDER LABS Platform",
+      "priority": "P0",
+      "stage": "shipped-preview",
+      "repository": "thebvilder/bvilder-labs",
+      "repositoryStatus": "active-github-private",
+      "activeBranches": [
+        "main (d366c52, v1.0.0-baseline)",
+        "feature/cinematic-experience (PR #1, Vercel staging)",
+        "infra/cloudflare-evaluation (4fc1209, OpenNext live edge eval)",
+        "infra/cloudflare-vinext-eval (e3a5d81, vinext Free NO-GO eval)"
+      ],
+      "domain": "bvilderlabs.com (Cloudflare Registrar, DNS untouched)",
+      "stagingUrl": "https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app",
+      "productionUrl": "https://bvilder-labs.vercel.app",
+      "coordinationIntegrated": true,
+      "releaseEvidence": "54+ automated tests, 0 prod vulns, 15/15 live Preview routes under bvilder_app_runtime, RC3 desktop 3D 60.2 FPS, OpenNext & vinext Cloudflare Free CPU empirically measured (both NO-GO on Free 10ms cap; recommended Workers Paid $5/mo + OpenNext + R2 cache).",
+      "founderBlockers": [
+        "Authorize production hosting tier (recommended: Cloudflare Workers Paid $5/mo + OpenNext + R2 incremental cache).",
+        "Enable BVILDER LABS Hourly Agent Sync in Antigravity Automations Dashboard.",
+        "Confirm PR #1 GitHub Actions, physical mobile sign-off, Production Neon branch + OAuth App, DNS/DNSSEC cutover, and PR #1 merge."
+      ]
+    },
+    {
+      "id": "treasury-guard",
+      "name": "Treasury Guard",
+      "priority": "P0",
+      "stage": "hackathon-preview",
+      "deadline": "2026-12-15",
+      "repository": "thebvilder/treasury-guard",
+      "repositoryStatus": "active-github-public",
+      "activeBranches": [
+        "main (c1059d3)",
+        "audit/release-evidence (3220f9a, PR #1 draft-open-unmerged)",
+        "infra/studio-coordination (d3c04ad, TG-SYNC-001 acknowledged)"
+      ],
+      "stagingUrl": "https://treasury-guard-seven.vercel.app/",
+      "coordinationIntegrated": true,
+      "releaseEvidence": "Live demo HTTP/2 200 with HSTS/X-Frame-Options and CoinGecko attribution; PR #1 reports 50/50 candidate tests and build; TG-SYNC-001 handshake acknowledged at d3c04ad.",
+      "founderBlockers": [
+        "Hosted due-wallet monitor proof (all 3 prior scheduler logs returned processed:0; requires authorized protected monitor check without real funds).",
+        "Final <=3-minute demo video recording, inspection, and public upload.",
+        "Founder approval for final hackathon submission and submission receipt verification before Dec 15."
+      ]
+    },
+    {
+      "id": "velo",
+      "name": "VELO",
+      "priority": "P1",
+      "stage": "sandbox-mvp",
+      "repository": null,
+      "repositoryStatus": "local-git-only",
+      "activeBranches": [
+        "phase4/founder-staging-hardening (ad1848c, local)"
+      ],
+      "coordinationIntegrated": false,
+      "releaseEvidence": "Phase 4 invite-only founder staging complete locally: 32/32 automated tests passing, 78.5 KiB gzip landing transfer, 0px overflow on 320px/390px/1440px, online SQLite backup verified (995,328 bytes, ok). Live payments, payouts, managed Postgres, and legal review intentionally disabled.",
+      "founderBlockers": [
+        "Approve GitHub repository creation and remote staging infrastructure before deploying beyond local sandbox."
+      ]
+    },
+    {
+      "id": "the-glass-between",
+      "name": "THE GLASS BETWEEN",
+      "priority": "P1",
+      "stage": "prototype",
+      "repository": null,
+      "repositoryStatus": "local-directory-non-git",
+      "activeBranches": [],
+      "coordinationIntegrated": false,
+      "releaseEvidence": "Track C — Animation production complete locally: 16:9 (140 MB) and 9:16 (116 MB) 1080p masters, 18-cue SRT, thumbnails, promo stills, RAENEST_SUBMISSION_PACK.md, internal QA 95.0/100. Not yet publicly posted or submitted.",
+      "founderBlockers": [
+        "Human watch-through verification and manual public posting/submission."
+      ]
+    },
+    {
+      "id": "autonomous-defense-agent",
+      "name": "Autonomous Defense Agent & Cybersecurity Research",
+      "priority": "P2",
+      "stage": "research",
+      "repository": null,
+      "repositoryStatus": "not-provisioned-in-local-workspace",
+      "activeBranches": [],
+      "coordinationIntegrated": false,
+      "releaseEvidence": "Concept/research phase; strictly isolated per studio privacy boundary.",
+      "founderBlockers": [
+        "Requires explicit founder authorization and isolated repository setup before implementation."
+      ]
+    },
+    {
+      "id": "ai-business-operating-system",
+      "name": "AI Business Operating System",
+      "priority": "P2",
+      "stage": "concept",
+      "repository": null,
+      "repositoryStatus": "not-provisioned-in-local-workspace",
+      "activeBranches": [],
+      "coordinationIntegrated": false,
+      "releaseEvidence": "Recorded in BVILDER LABS exploration pipeline; no repository provisioned.",
+      "founderBlockers": [
+        "Requires product specification and founder prioritization."
+      ]
+    },
+    {
+      "id": "quicksell",
+      "name": "QuickSell",
+      "priority": "P2",
+      "stage": "concept",
+      "repository": null,
+      "repositoryStatus": "not-provisioned-in-local-workspace",
+      "activeBranches": [],
+      "coordinationIntegrated": false,
+      "releaseEvidence": "No accessible local or GitHub repository discovered in current workspace.",
+      "founderBlockers": [
+        "Provide repository access or approval before integration."
+      ]
+    },
+    {
+      "id": "tiny-universe",
+      "name": "Tiny Universe",
+      "priority": "P2",
+      "stage": "concept",
+      "repository": null,
+      "repositoryStatus": "not-provisioned-in-local-workspace",
+      "activeBranches": [],
+      "coordinationIntegrated": false,
+      "releaseEvidence": "No accessible local or GitHub repository discovered in current workspace.",
+      "founderBlockers": [
+        "Provide repository access or approval before integration."
+      ]
+    },
+    {
+      "id": "koko-living-portfolio",
+      "name": "KOKO Living Portfolio",
+      "priority": "P2",
+      "stage": "concept",
+      "repository": null,
+      "repositoryStatus": "separate-authorization-required",
+      "activeBranches": [],
+      "coordinationIntegrated": false,
+      "releaseEvidence": "Kept strictly separate from BVILDER LABS and security research per founder privacy policy.",
+      "founderBlockers": [
+        "Requires separate explicit founder authorization and isolated repository access."
+      ]
+    }
+  ]
+}

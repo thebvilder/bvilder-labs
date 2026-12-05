@@ -136,4 +136,47 @@ describe("API routes security and validation", () => {
     expect(sixth.status).toBe(429);
     expect(sixth.headers.get("Retry-After")).toBeTruthy();
   });
+
+  it("fails closed (HTTP 503) on hosted runtimes when DATABASE_URL is missing so contact inquiries never silently drop", async () => {
+    const prevVercel = process.env.VERCEL;
+    const prevCf = process.env.CLOUDFLARE_WORKERS;
+
+    const makeHostedReq = (ip: string) =>
+      new Request("https://bvilderlabs.com/api/contact", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "https://bvilderlabs.com",
+          host: "bvilderlabs.com",
+          "cf-connecting-ip": ip,
+        },
+        body: JSON.stringify({
+          name: "Founder Inquiry",
+          email: "partner@example.org",
+          organization: "Venture Partner",
+          inquiryType: "Business Inquiry",
+          message:
+            "Testing fail-closed hosted persistence guarantee for BVILDER LABS.",
+          website: "",
+          formRenderedAt: Date.now() - 5000,
+        }),
+      });
+
+    try {
+      process.env.VERCEL = "1";
+      delete process.env.CLOUDFLARE_WORKERS;
+      const vercelRes = await contactPost(makeHostedReq("198.51.100.70"));
+      expect(vercelRes.status).toBe(503);
+
+      delete process.env.VERCEL;
+      process.env.CLOUDFLARE_WORKERS = "1";
+      const cfRes = await contactPost(makeHostedReq("198.51.100.71"));
+      expect(cfRes.status).toBe(503);
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+      if (prevCf === undefined) delete process.env.CLOUDFLARE_WORKERS;
+      else process.env.CLOUDFLARE_WORKERS = prevCf;
+    }
+  });
 });

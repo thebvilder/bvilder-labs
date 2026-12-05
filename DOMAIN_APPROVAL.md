@@ -1,49 +1,49 @@
-# Domain Availability, Registrar Comparison & Purchase Approval Checklist
+# Domain Availability, Registrar Comparison, Hosting Plan Eligibility & Purchase Approval Checklist
 
-> **STOP — APPROVAL REQUIRED BEFORE PURCHASE**
-> No domain has been purchased or billed. Founder approval is required for the exact domain name, registrar, first-year cost, annual renewal cost, and any recurring billing before acquisition.
+> **STOP — APPROVAL REQUIRED BEFORE ANY PURCHASE OR PAID SUBSCRIPTION**
+> No domain has been purchased and no paid hosting plan has been activated. Founder approval is required for the exact domain name, registrar, hosting tier, initial charge, and any recurring billing before proceeding.
 
-## 1. Verified Live Domain Availability (Checked December 3, 2026)
+## 1. Verified Live Domain Availability (Rechecked December 4, 2026)
 
-All four candidate domains were queried directly against authoritative RDAP registries and public DNS on **December 3, 2026**:
+Queried directly against authoritative Verisign / Google / RDAP registries and DNS (initial check Dec 3, 2026; re-verified `bvilderlabs.com` on **December 4, 2026**):
 
-| Domain | Registry Verification | DNS Status | Availability | Priority |
+| Domain | Live Registry Verification | DNS Status | Availability | Priority |
 |---|---|---|---|---|
-| **`bvilderlabs.com`** | Verisign RDAP HTTP `404` | No A/NS records | **Available** | **1 — Primary Recommendation** |
+| **`bvilderlabs.com`** *(Preferred)* | Verisign RDAP HTTP `404` (Dec 4, 2026) | No A/NS records | **Available** | **1 — Primary Recommendation** |
 | `thebvilderlabs.com` | Verisign RDAP HTTP `404` | No A/NS records | **Available** | 2 — Optional defensive alias |
-| `bvilderlabs.dev` | Google Registry RDAP HTTP `404` | No A/NS records | **Available** | 3 — Optional future developer/docs domain |
-| `bvilderlabs.ai` | `rdap.org` HTTP `404` | NXDOMAIN (`Status: 3`) | **Available** | 4 — Defer (high 2-year minimum cost) |
+| `bvilderlabs.dev` | Google Registry RDAP HTTP `404` | No A/NS records | **Available** | 3 — Optional future docs/API domain |
+| `bvilderlabs.ai` | `rdap.org` HTTP `404` | NXDOMAIN (`Status: 3`) | **Available** | 4 — Defer (2-yr min ~$160+) |
 
 ## 2. Registrar Comparison (December 2026 Pricing)
 
 | Criterion | Cloudflare Registrar (**Recommended**) | Porkbun (**Strong Alternative**) | Namecheap |
 |---|---|---|---|
-| **`.com` First-Year Price** | **~$11.17 / yr** (exact wholesale + ICANN) | **~$11.08 – $11.81 / yr** | ~$12.08 promo (varies) |
+| **`.com` First-Year Price** | **~$11.17 / yr** (wholesale + ICANN) | **~$11.08 – $11.81 / yr** | ~$12.08 promo (varies) |
 | **`.com` Annual Renewal** | **~$11.17 / yr** (zero markup) | **~$11.08 – $11.81 / yr** (flat) | **~$19.98 / yr** |
-| **`.dev` First-Year / Renewal** | ~$12.20 / yr | ~$12.87 / yr | ~$15 – $20+ / yr |
-| **`.ai` Registration / Renewal** | ~$80.00/yr (**~$160.00** 2-yr min) | ~$82.70/yr (**~$165.40** 2-yr min) | ~$89.98/yr initial, ~$114.98/yr renewal (2-yr min) |
 | **WHOIS Privacy** | Free (redacted by default) | Free included | Free included |
-| **DNS Management** | Fast global Anycast DNS (DNSSEC, Email Routing included) — **requires Cloudflare nameservers** | Free DNS + full freedom to point to external nameservers | Free DNS + external nameservers allowed |
-| **Transfer Restrictions** | Standard ICANN 60-day lock; zero outbound fees | Standard ICANN 60-day lock; transparent outbound transfers | Standard ICANN 60-day lock |
-| **Account Security** | Hardware security keys (FIDO2/WebAuthn), TOTP 2FA, audit logs | Hardware keys (WebAuthn), TOTP 2FA | TOTP / U2F 2FA |
-| **Hidden Charges** | None — strictly wholesale + ICANN fee | None — transparent flat renewal pricing | Renewal jump after promo; upsells in checkout |
+| **DNS Management** | Fast Anycast DNS + free Email Routing (requires Cloudflare nameservers) | Free DNS + external nameservers allowed | Free DNS + external nameservers allowed |
+| **Account Security** | Hardware keys (FIDO2/WebAuthn), TOTP 2FA | Hardware keys (WebAuthn), TOTP 2FA | TOTP / U2F 2FA |
+| **Hidden Charges** | None | None | Renewal jump after promo |
 
-## 3. Recommended Decision
+## 3. Deployment Plan Commercial Eligibility Check (CRITICAL)
 
-- **Primary Domain:** `bvilderlabs.com` (shortest, cleanest canonical `.com`, matches brand name `BVILDER LABS` directly without extra prefix).
-- **Recommended Registrar:**
-  - **Option A — Cloudflare Registrar:** Best if you want the absolute lowest at-cost renewal (~$11.17/yr), built-in free Email Routing (`hello@bvilderlabs.com` forwarding), and world-class Anycast DNS (works seamlessly with Vercel using DNS-Only CNAME/A records).
-  - **Option B — Porkbun:** Best if you want near-wholesale flat pricing (~$11.08–$11.81/yr) **plus** the freedom to change nameservers to any DNS provider at any time and responsive human support.
-- **Defer for now:** `bvilderlabs.ai` (~$160+ upfront for 2-year minimum) until commercial revenue justifies defensive TLD acquisitions.
+Before moving from staging evaluation to commercial studio production, verify hosting Terms of Service compliance:
+
+| Hosting Option | Commercial Use Allowed? | Monthly Cost | Key Notes for BVILDER LABS |
+|---|---|---|---|
+| **Vercel Hobby** | ❌ **No** — strictly personal / non-commercial per Vercel ToS | **$0 / month** | Appropriate for **private pre-production staging & non-commercial evaluation only**. Hard-pauses at 100 GB transfer. |
+| **Vercel Pro** | ✅ **Yes** — full commercial use | **$20 / seat / month** (includes $20 usage credit) | Required on Vercel once BVILDER LABS promotes commercial services, contracts, or revenue-generating products. Includes 1 TB transfer & Spend Management caps. |
+| **Cloudflare Pages / Workers Free** | ✅ **Yes** — commercial use permitted under self-serve terms | **$0 / month** | Unlimited static bandwidth, 500 builds/mo, 100k function requests/day (requires OpenNext adapter for Next.js SSR routes). Good $0 commercial alternative if avoiding Vercel Pro. |
 
 ## 4. Founder Approval Checklist
 
-Before purchasing, please confirm:
+Before any purchase or paid upgrade, please confirm:
 
-- [ ] **Exact domain to purchase:** `bvilderlabs.com` (optionally add `thebvilderlabs.com` or `bvilderlabs.dev`?)
-- [ ] **Preferred registrar:** Cloudflare Registrar or Porkbun
-- [ ] **Approved initial charge:** ~$11.17 (Cloudflare) or ~$11.08–$11.81 (Porkbun) for 1 year
-- [ ] **Approved annual renewal:** ~$11.17/yr (Cloudflare) or ~$11.08–$11.81/yr (Porkbun), auto-renew optional
-- [ ] **Recurring billing confirmation:** Confirm whether any paid hosting/email add-on is desired (none required — Vercel Hobby + Cloudflare DNS/Email Routing are $0/month)
-
-*Note: Exact checkout total should be verified on the registrar checkout page at purchase time to account for any local VAT/sales tax or ICANN fee adjustments.*
+- [ ] **Exact domain to purchase:** `bvilderlabs.com`
+- [ ] **Preferred registrar:** Cloudflare Registrar (~$11.17/yr) or Porkbun (~$11.08–$11.81/yr)
+- [ ] **Approved initial & annual renewal charge:** ~$11.17/yr (Cloudflare) or ~$11.08–$11.81/yr (Porkbun)
+- [ ] **Hosting plan decision:**
+  - Option A: Use **Vercel Hobby ($0/mo)** strictly for non-commercial preview/staging now, then upgrade to **Vercel Pro ($20/mo)** before commercial launch.
+  - Option B: Approve **Vercel Pro ($20/mo)** for production immediately.
+  - Option C: Migrate production deployment adapter to **Cloudflare Workers/Pages Free ($0/mo)** for zero recurring hosting cost under commercial use.
+- [ ] **Optional Neon PostgreSQL (`DATABASE_URL`):** Confirm whether to attach Neon Free Tier ($0/mo) for `/api/contact` persistence now or defer.

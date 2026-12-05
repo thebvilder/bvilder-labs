@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-05T13:20:00Z",
+  "studio": "BVILDER LABS",
+  "repository": "thebvilder/bvilder-labs",
+  "visibility": "private",
+  "branches": {
+    "production": {
+      "name": "main",
+      "commit": "d366c52",
+      "tag": "v1.0.0-baseline",
+      "deploymentUrl": "https://bvilder-labs.vercel.app",
+      "status": "untouched-baseline"
+    },
+    "staging": {
+      "name": "feature/cinematic-experience",
+      "prNumber": 1,
+      "prUrl": "https://github.com/thebvilder/bvilder-labs/pull/1",
+      "releaseCandidate": "v1.2.0-rc1-neon-studio",
+      "deploymentUrl": "https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app",
+      "latestVerifiedDeployment": "https://bvilder-labs-9wr028caj-bvilder-labs.vercel.app",
+      "protection": "vercel-sso-302-noindex",
+      "status": "staging-verified-ready"
+    },
+    "cloudflareOpenNextEval": {
+      "name": "infra/cloudflare-evaluation",
+      "commit": "4fc1209",
+      "evaluationUrl": "https://bvilder-labs-eval.bvilder-labs.workers.dev",
+      "protection": "fail-closed-401-noindex",
+      "freeTierVerdict": "NO-GO (15/17 calls > 10ms Free CPU; median 189ms; max 458ms)",
+      "paidRecommendation": "RECOMMENDED: Cloudflare Workers Paid ($5/mo, 30,000ms CPU) + OpenNext + R2 incremental cache"
+    },
+    "cloudflareVinextEval": {
+      "name": "infra/cloudflare-vinext-eval",
+      "commit": "e3a5d81",
+      "evaluationUrl": "https://bvilder-labs-vinext-eval.bvilder-labs.workers.dev",
+      "protection": "fail-closed-401-noindex",
+      "freeTierVerdict": "NO-GO (22/25 calls > 10ms Free CPU; warm / 74ms, /studio 23-25ms, API 14-15ms, OG 399-715ms; median 34ms)"
+    }
+  },
+  "crossAgentSync": {
+    "handshakeTaskId": "TG-SYNC-001",
+    "handshakeRepo": "thebvilder/treasury-guard",
+    "handshakeBranch": "infra/studio-coordination",
+    "handshakeAckCommit": "d3c04adb4f6c4211df6e668379c3e4c9d9f137c4",
+    "syncWrapper": "scripts/run-studio-sync.sh (only command granted to scheduled automation; accepts only --apply|--dry-run; scrubs secret env vars)",
+    "syncRunner": "scripts/studio-sync.mjs + src/lib/studio-sync.ts (strict git subcommand & refspec allowlist, branch/file allowlist, dirty-worktree refusal, pre-commit staged allowlist, locks, deduplication, expiration, bounded retries, embedded-command blocking, pause flag)",
+    "scheduledAutomation": "BVILDER LABS Hourly Agent Sync (CRON_TZ=Africa/Lagos 15 * * * *; hardened least-privilege policy with zero raw git/node/write_file/MCP grants; paused/disabled awaiting independent ChatGPT review and founder enablement)",
+    "roundTripAutonomousProof": "pending (handshake TG-SYNC-001 acknowledged; hardening verified via 58/58 automated tests + live positive/negative CLI checks; awaiting ChatGPT audit and founder enablement)"
+  },
+  "domain": {
+    "apex": "bvilderlabs.com",
+    "registrar": "Cloudflare, Inc. (IANA 1910)",
+    "nameservers": ["nena.ns.cloudflare.com", "rodney.ns.cloudflare.com"],
+    "dnssecEnabled": false,
+    "dnsRecordsConfigured": false,
+    "emailDnsDeferred": true,
+    "connectedToProduction": false
+  },
+  "database": {
+    "stagingProject": "bvilder-labs-studio (Neon PostgreSQL, isolated from Treasury Guard and VELO)",
+    "runtimeRole": "bvilder_app_runtime (NOSUPERUSER, INSERT-only contact_inquiries, append-only studio_content_revisions)",
+    "migrationsApplied": ["001_contact_inquiries", "002_studio_content_and_revisions"],
+    "verifiedCounts": {
+      "studioContent": 14,
+      "studioRevisions": 18
+    },
+    "productionBranchProvisioned": false
+  },
+  "verifiedEvidence": {
+    "automatedTests": "58/58 Vitest passing across 8 suites (incl. 9 positive/negative studio-sync hardening & CLI rejection tests + governance registry validation)",
+    "bundleBudget": "status: ok, 0 violations, 0 Zod client leaks, lazy WebGL chunk 553 KB",
+    "npmAuditProd": "0 high/critical vulnerabilities",
+    "rc3Interactive3DDesktop": "60.2 FPS mean (P95 16.8ms, 0 dropped frames, 0ms scroll long tasks on Intel Iris Plus 645 Metal)",
+    "rc3Interactive3DMobile2x": "30/30 WebGL FPS sustained (P95 33.4ms, auto DPR 0.85x->0.70x)",
+    "vercelStagingLighthouse": {
+      "desktop": "100/100/100/100 (LCP 0.3s, TBT 30ms, CLS 0)",
+      "mobile": "94/100/100/100 (LCP 1.0s, TBT 280ms, CLS 0)"
+    },
+    "cloudflareComparison": {
+      "openNext": "2,156.57 KiB gzip, 210ms startup, 18/18 HTTP 200, median 189ms CPU (15/17 > 10ms), 100% Next.js parity with Vercel Staging",
+      "vinext": "1,559.55 KiB gzip, 44ms startup, 18/18 HTTP 200, median 34ms CPU (22/25 > 10ms), requires Vite 8 + Vitest 5 + ESM divergence",
+      "verdict": "NO-GO for Cloudflare Workers Free (10ms CPU cap) on both OpenNext and vinext. Preferred production path: Cloudflare Workers Paid ($5/mo, 30,000ms CPU) + OpenNext + R2 incremental cache."
+    },
+    "treasuryGuardReleaseAudit": {
+      "releaseBranch": "audit/release-evidence (3220f9a, PR #1 untouched)",
+      "hostedDemo": "https://treasury-guard-seven.vercel.app/ HTTP/2 200 with HSTS, X-Frame-Options DENY, and CoinGecko attribution",
+      "openReleaseGaps": "Hosted due-wallet monitor processed:0 in prior logs; final <=3m demo video & submission receipt pending before Dec 15 deadline."
+    }
+  },
+  "knownRisks": [
+    {
+      "id": "RISK-CF-FREE-CPU-NO-GO",
+      "severity": "high",
+      "summary": "Both OpenNext (15/17 > 10ms) and vinext (22/25 > 10ms) exceed Cloudflare Workers Free's 10ms guaranteed CPU cap on live edge. Production hosting requires Workers Paid ($5/mo) + R2 incremental cache or Vercel Pro ($20/seat/mo)."
+    },
+    {
+      "id": "RISK-TG-HACKATHON-DEADLINE",
+      "severity": "high",
+      "summary": "Treasury Guard hackathon build window closes Dec 15, 2026; hosted active due-wallet processing proof, final demo video, and submission receipt remain open."
+    },
+    {
+      "id": "RISK-SYNC-AUTOMATION-NOT-YET-ENABLED",
+      "severity": "medium",
+      "summary": "BVILDER LABS Hourly Agent Sync automation is hardened and paused awaiting independent ChatGPT review and 1-click founder enablement. Technical boundaries outside code control (host global permission inheritance, macOS Keychain Git credential scope, same-UID process isolation, and network sandbox requirement for git fetch) are documented in ADR-010."
+    }
+  ],
+  "requiredFounderIntervention": [
+    "Enable 'BVILDER LABS Hourly Agent Sync' in Antigravity Automations Dashboard to activate unattended hourly discovery and prove the next autonomous ChatGPT->Antigravity round-trip.",
+    "Approve preferred Production hosting: Cloudflare Workers Paid ($5/mo) + OpenNext + R2 incremental cache (or Vercel Pro $20/seat/mo).",
+    "Authorize Production Neon branch + bvilder_app_runtime, Production GitHub OAuth App, bvilderlabs.com DNS/DNSSEC/301 redirect cutover, and PR #1 merge after verifying GitHub Actions and physical devices.",
+    "Address Treasury Guard hackathon release blockers (hosted due-wallet monitor verification, demo video, and submission approval before Dec 15)."
+  ],
+  "nextExecutableAction": "Await founder enablement of BVILDER LABS Hourly Agent Sync and hosting tier authorization (Workers Paid $5/mo + OpenNext + R2 cache); ready to execute R2 incremental cache + isolated Neon persistence test immediately upon approval."
+}

@@ -1,5 +1,41 @@
 [
   {
+    "id": "2026-12-04-rc3-oauth-glass-and-velo",
+    "date": "2026-12-04",
+    "title": "RC3 60 FPS Hardening, Owner OAuth Live, THE GLASS BETWEEN Masters & VELO Sandbox MVP",
+    "type": "Development Update",
+    "publicationStatus": "published",
+    "summary": "Completed RC3 post-activation WebGL hardening (eliminating the 1,439ms shader compile spike and locking 60 FPS live 3D on integrated Intel Iris graphics), verified owner-only GitHub OAuth on the Editorial Desk, completed 16:9 and 9:16 masters for THE GLASS BETWEEN, and added VELO's verified Sandbox MVP to the portfolio.",
+    "highlights": [
+      "Eliminated the 1,439ms post-activation shader/geometry stall via 4 minimal shared custom GLSL programs and staggered 4-stage construction, achieving 60.2 FPS (P95 16.8ms, 0 dropped frames) on desktop integrated GPU and 30/30 FPS live 3D on 2x-CPU constrained mobile.",
+      "Verified live owner-only GitHub OAuth (@thebvilder) and isolated Neon PostgreSQL contact persistence on the Vercel preview environment, and hardened hosted Studio writes to block direct commits to main.",
+      "Completed 83-second 16:9 and 9:16 H.264/AAC 48 kHz masters, verified 18-cue SRT captions, and Track C submission pack for THE GLASS BETWEEN (95.0/100 internal QA score; held for human watch-through and manual posting).",
+      "Added VELO (Own the Art. Shape the Culture.) in honest In Development status reflecting its verified Sandbox MVP (Milestones 0–5, 16/16 automated tests, and responsive Chromium QA)."
+    ],
+    "links": [
+      { "label": "Explore Projects", "url": "/projects" },
+      { "label": "THE GLASS BETWEEN", "url": "/projects/the-glass-between" },
+      { "label": "VELO (Sandbox MVP)", "url": "/projects/velo" }
+    ]
+  },
+  {
+    "id": "2026-12-04-cinematic-lab-and-sprint",
+    "date": "2026-12-04",
+    "title": "December 2026 30-Day Execution Sprint & Interactive 3D Laboratory",
+    "type": "Development Update",
+    "publicationStatus": "published",
+    "summary": "Launched BVILDER LABS' 30-day portfolio execution sprint, began active production on THE GLASS BETWEEN (Raenest Global Bounty), and upgraded the studio platform with the 'From Thought to Reality' real-time WebGL experience.",
+    "highlights": [
+      "Engineered a single-context Three.js WebGL 5-chapter narrative ('From Thought to Reality') with custom GLSL shaders, instanced architectural modules, mobile adaptive DPR, offscreen suspension, and optional Web Audio generative soundscape.",
+      "Added THE GLASS BETWEEN (Raenest Global Bounty) to the live portfolio in honest 'In Development' status while active production continues.",
+      "Expanded studio focus explicitly across AI, fintech, cybersecurity, software, applied research, and creative technology with interactive case-study architecture views."
+    ],
+    "links": [
+      { "label": "Explore Projects", "url": "/projects" },
+      { "label": "THE GLASS BETWEEN (In Production)", "url": "/projects/the-glass-between" }
+    ]
+  },
+  {
     "id": "2026-12-03-studio-infrastructure-v1",
     "date": "2026-12-03",
     "title": "BVILDER LABS Studio Infrastructure v1.0",
@@ -7,7 +43,7 @@
     "publicationStatus": "published",
     "summary": "Built the permanent BVILDER LABS studio web platform to replace the gated ChatGPT prototype with an independent, maintainable Next.js and TypeScript architecture.",
     "highlights": [
-      "Established editorial dark charcoal and warm ivory design system with WCAG 2.2 AA contrast and reduced-motion support.",
+      "Established editorial obsidian and warm ivory design system with WCAG 2.2 AA contrast and reduced-motion support.",
       "Implemented searchable/filterable projects catalog, full Treasury Guard case study with genuine repository captures, Research, Experiments, Build Journal, About, and secured Contact flow.",
       "Added owner-only GitHub OAuth Studio CMS, strict CSP/security headers, automated test suite, CI workflows, and full operational documentation."
     ],
@@ -22,7 +58,7 @@
     "title": "Treasury Guard Submitted to Solana Long Tail Hackathon",
     "type": "Hackathon Submission",
     "publicationStatus": "published",
-    "summary": "Submitted Treasury Guard (AI Agents track) with live Vercel deployment, public GitHub repository, 48 passing automated tests, verification record, and product demo video.",
+    "summary": "Officially submitted Treasury Guard (AI Agents track, organized by CoinGecko API and Superteam) with live Vercel deployment, public GitHub repository, 48 passing automated tests, verification record, and product demo video. Results pending.",
     "highlights": [
       "Verified live read-only Solana RPC and CoinGecko mint-address pricing scan against a synthetic public test address.",
       "Verified Groq alert prioritization, Neon PostgreSQL persistence, HTTP 401 access controls, and manual plus scheduled GitHub Actions workflow runs.",

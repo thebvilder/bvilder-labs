@@ -6,7 +6,7 @@ import { SITE_CONFIG } from "@/lib/site";
 export const metadata: Metadata = {
   title: "About",
   description:
-    "Mission, operating principles, and focus areas of BVILDER LABS — independent research and product development.",
+    "Mission, operating principles, 30-day execution sprint, focus areas, and future exploration domains of BVILDER LABS.",
   alternates: { canonical: "/about" },
 };
 
@@ -21,9 +21,9 @@ export default function AboutPage() {
           {SITE_CONFIG.positioning}
         </h1>
         <p className="mt-6 text-base leading-relaxed text-[var(--color-ivory-muted)] sm:text-lg">
-          BVILDER LABS is an independent technology studio created to research, architect,
-          and ship durable products across AI, software, financial technology, applied
-          research, and creative technology.
+          BVILDER LABS is an independent technology studio focused on building useful,
+          commercially viable products across artificial intelligence, financial
+          technology, cybersecurity, software, applied research, and creative technology.
         </p>
       </header>
 
@@ -38,16 +38,15 @@ export default function AboutPage() {
         </div>
         <div className="space-y-5 text-base leading-relaxed text-[var(--color-ivory-muted)] lg:col-span-8">
           <p>
-            Modern software is crowded with shallow prototypes dressed up as finished
-            platforms. BVILDER LABS takes the opposite discipline: start with a real
-            operational problem, isolate what must be deterministic, test boundaries in
-            public, and document both capabilities and limitations without embellishment.
+            We are not building a conventional freelance portfolio or a collection of
+            generic AI applications. Our ambition is to establish a credible technology
+            company that consistently identifies real problems, develops durable
+            solutions, validates them transparently, and brings working products to market.
           </p>
           <p>
-            The studio operates independently so engineering choices remain driven by
-            correctness, security, and usefulness rather than short-term hype cycles.
             Every system is built to remain inspectable, reproducible, and maintainable as
-            it matures from early preview to production infrastructure.
+            it progresses from early preview to production infrastructure—demonstrating
+            capability through actual work rather than unsupported claims.
           </p>
         </div>
       </section>
@@ -77,15 +76,46 @@ export default function AboutPage() {
         </div>
       </section>
 
+      {/* 30-DAY EXECUTION SPRINT */}
+      <section className="grid gap-12 border-b border-[var(--color-rule)] py-16 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
+            03 / Active Sprint Standard
+          </p>
+          <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)]">
+            {SITE_CONFIG.sprintStandard.title}
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
+            {SITE_CONFIG.sprintStandard.summary}
+          </p>
+        </div>
+
+        <div className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-7 lg:col-span-7">
+          <p className="font-mono text-[11px] tracking-[0.16em] text-[var(--color-ivory-subtle)] uppercase">
+            Every Studio Project Gate
+          </p>
+          <ol className="mt-5 space-y-3 text-sm text-[var(--color-ivory-muted)]">
+            {SITE_CONFIG.sprintStandard.requirements.map((req, idx) => (
+              <li key={req} className="flex items-start gap-3">
+                <span className="font-mono text-xs text-[var(--color-brass)]">
+                  0{idx + 1}
+                </span>
+                <span className="text-[var(--color-ivory)]">{req}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
       <section className="border-b border-[var(--color-rule)] py-16">
         <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
-          03 / Areas of Focus
+          04 / Areas of Focus
         </p>
         <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)] sm:text-4xl">
           Where we invest engineering depth.
         </h2>
 
-        <div className="mt-10 grid gap-6 md:grid-cols-2">
+        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {SITE_CONFIG.focusAreas.map((area) => (
             <div
               key={area.title}
@@ -96,6 +126,42 @@ export default function AboutPage() {
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
                 {area.summary}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* FUTURE EXPLORATION PIPELINE (EXPLICITLY NON-SHIPPED) */}
+      <section className="border-b border-[var(--color-rule)] py-16">
+        <div className="max-w-3xl">
+          <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-ivory-subtle)] uppercase">
+            05 / Exploratory Horizon (Not Completed Products)
+          </p>
+          <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)]">
+            Opportunity areas under exploration.
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--color-ivory-muted)]">
+            The domains below represent areas of founder interest and potential future
+            development. They are explicitly not shipped products, active commercial
+            offerings, or announced commitments.
+          </p>
+        </div>
+
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {SITE_CONFIG.explorationPipeline.map((item) => (
+            <div
+              key={item.domain}
+              className="border border-dashed border-[var(--color-rule)] bg-[var(--color-surface)] p-5"
+            >
+              <p className="font-mono text-[10px] tracking-[0.14em] text-[var(--color-ivory-subtle)] uppercase">
+                Exploration Area
+              </p>
+              <h3 className="mt-2 text-sm font-medium text-[var(--color-ivory)]">
+                {item.domain}
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
+                {item.note}
               </p>
             </div>
           ))}

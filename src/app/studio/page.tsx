@@ -2,12 +2,7 @@ import type { Metadata } from "next";
 import { Lock, ShieldCheck } from "lucide-react";
 import { StudioDashboard } from "@/components/studio-dashboard";
 import { getAuthConfigStatus, getOwnerSession } from "@/lib/auth";
-import {
-  getAllExperiments,
-  getAllJournalEntries,
-  getAllProjects,
-  getAllResearch,
-} from "@/lib/content";
+import { getStudioCollections } from "@/lib/content";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +17,7 @@ export const metadata: Metadata = {
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_configured: "GitHub OAuth environment variables are not configured yet.",
+  access_denied: "GitHub authorization was canceled. You can retry signing in below.",
   invalid_state: "OAuth state validation failed. Please retry signing in.",
   exchange_failed: "Could not complete GitHub OAuth token exchange.",
   profile_failed: "Unable to verify GitHub profile identity.",
@@ -108,12 +104,7 @@ export default async function StudioPage({
     );
   }
 
-  const [projects, research, experiments, journal] = await Promise.all([
-    getAllProjects({ includeDrafts: true }),
-    getAllResearch({ includeDrafts: true }),
-    getAllExperiments({ includeDrafts: true }),
-    getAllJournalEntries({ includeDrafts: true }),
-  ]);
+  const initialData = await getStudioCollections();
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-14 md:py-20">
@@ -132,8 +123,15 @@ export default async function StudioPage({
 
       <StudioDashboard
         ownerLogin={session.login}
-        githubWriteConfigured={config.githubWriteConfigured}
-        initialData={{ projects, research, experiments, journal }}
+        storageMode={initialData.storageMode}
+        fallbackActive={initialData.fallbackActive}
+        initialData={{
+          projects: initialData.projects,
+          research: initialData.research,
+          experiments: initialData.experiments,
+          journal: initialData.journal,
+        }}
+        initialMeta={initialData.meta}
       />
     </div>
   );

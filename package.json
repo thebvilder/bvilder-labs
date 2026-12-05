@@ -12,6 +12,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "validate:content": "tsx scripts/validate-content.ts",
+    "db:migrate": "node scripts/migrate-db.mjs",
+    "db:setup-role": "node scripts/setup-runtime-role.mjs",
+    "studio:sync": "./scripts/run-studio-sync.sh",
+    "check:bundles": "node scripts/check-bundle-budget.mjs",
     "check": "npm run typecheck && npm run validate:content && npm run lint && npm test"
   },
   "engines": {
@@ -24,6 +28,7 @@
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "^0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -31,6 +36,7 @@
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.187.0",
     "eslint": "^9.26.0",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "^4.1.0",

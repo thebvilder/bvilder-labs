@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getAllResearch, getResearchBySlug } from "@/lib/content";
 import { getSiteUrl, SITE_CONFIG } from "@/lib/site";
 
+export const revalidate = 300;
+
 export async function generateStaticParams() {
   const articles = await getAllResearch();
   return articles.map((article) => ({ slug: article.slug }));

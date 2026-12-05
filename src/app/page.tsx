@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Film, ShieldCheck } from "lucide-react";
+import { FromThoughtToReality } from "@/components/cinematic/from-thought-to-reality";
 import { Reveal } from "@/components/motion";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -11,6 +12,8 @@ import {
 } from "@/lib/content";
 import { SITE_CONFIG } from "@/lib/site";
 
+export const revalidate = 300;
+
 export default async function HomePage() {
   const [projects, research, experiments, journal] = await Promise.all([
     getAllProjects(),
@@ -19,86 +22,23 @@ export default async function HomePage() {
     getAllJournalEntries(),
   ]);
 
-  const featuredProject = projects[0];
+  const featuredProject = projects.find((p) => p.slug === "treasury-guard") ?? projects[0];
+  const activeProductionProject = projects.find((p) => p.slug === "the-glass-between");
   const latestResearch = research.slice(0, 3);
   const latestExperiments = experiments.slice(0, 3);
   const recentJournal = journal.slice(0, 3);
 
   return (
     <div>
-      {/* HERO */}
-      <section className="border-b border-[var(--color-rule)]">
-        <div className="mx-auto max-w-6xl px-6 pt-20 pb-24 md:pt-28 md:pb-32">
-          <div className="grid gap-12 lg:grid-cols-12 lg:items-end">
-            <div className="lg:col-span-8">
-              <p className="font-mono text-xs tracking-[0.2em] text-[var(--color-brass)] uppercase">
-                {SITE_CONFIG.positioning}
-              </p>
-              <h1 className="font-editorial mt-6 text-5xl leading-[1.04] font-normal tracking-tight text-[var(--color-ivory)] sm:text-6xl md:text-7xl">
-                Software, AI, and financial tools{" "}
-                <span className="italic text-[var(--color-ivory-muted)]">
-                  built to work.
-                </span>
-              </h1>
-              <p className="mt-7 max-w-2xl text-base leading-relaxed text-[var(--color-ivory-muted)] sm:text-lg">
-                BVILDER LABS is an independent technology studio researching, designing,
-                and shipping focused products across artificial intelligence, financial
-                technology, software engineering, and creative technology.
-              </p>
+      {/* CINEMATIC 5-CHAPTER INTERACTIVE LABORATORY ("FROM THOUGHT TO REALITY") */}
+      <FromThoughtToReality projects={projects} />
 
-              <div className="mt-10 flex flex-wrap items-center gap-4">
-                {featuredProject ? (
-                  <Link
-                    href={`/projects/${featuredProject.slug}`}
-                    className="inline-flex items-center gap-2 bg-[var(--color-ivory)] px-6 py-3.5 text-xs font-medium tracking-[0.14em] text-[var(--color-canvas)] uppercase transition-opacity hover:opacity-90"
-                  >
-                    <span>Explore {featuredProject.name}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                ) : null}
-                <Link
-                  href="/research"
-                  className="inline-flex items-center gap-2 border border-[var(--color-rule-strong)] px-6 py-3.5 text-xs font-medium tracking-[0.14em] text-[var(--color-ivory)] uppercase transition-colors hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
-                >
-                  <span>Read Research</span>
-                </Link>
-              </div>
-            </div>
-
-            <div className="border-t border-[var(--color-rule)] pt-6 lg:col-span-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-              <p className="font-mono text-[11px] tracking-[0.18em] text-[var(--color-ivory-subtle)] uppercase">
-                Studio Index
-              </p>
-              <dl className="mt-5 space-y-4 text-sm">
-                <div className="flex items-baseline justify-between border-b border-[var(--color-rule)] pb-3">
-                  <dt className="text-[var(--color-ivory-muted)]">Shipped Preview</dt>
-                  <dd className="font-mono text-xs text-[var(--color-ivory)]">
-                    Treasury Guard
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between border-b border-[var(--color-rule)] pb-3">
-                  <dt className="text-[var(--color-ivory-muted)]">Published Notes</dt>
-                  <dd className="font-mono text-xs text-[var(--color-ivory)] tabular-nums-clean">
-                    {research.length} Research · {experiments.length} Experiments
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <dt className="text-[var(--color-ivory-muted)]">Operating Mode</dt>
-                  <dd className="font-mono text-xs text-[var(--color-sage)]">
-                    Independent Studio
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FEATURED SHIPPED PRODUCT */}
+      {/* FEATURED SHIPPED PRODUCT & ACTIVE PRODUCTION */}
       {featuredProject ? (
         <section
+          id="studio-work"
           aria-labelledby="featured-product-heading"
-          className="border-b border-[var(--color-rule)] bg-[var(--color-surface)]"
+          className="scroll-mt-16 border-b border-[var(--color-rule)] bg-[var(--color-surface)]"
         >
           <div className="mx-auto max-w-6xl px-6 py-20 md:py-28">
             <Reveal>
@@ -138,8 +78,13 @@ export default async function HomePage() {
                         {featuredProject.competition.name} ·{" "}
                         {featuredProject.competition.track} Track
                       </p>
+                      {featuredProject.competition.organizer ? (
+                        <p className="mt-1 text-xs text-[var(--color-ivory-muted)]">
+                          Organized by {featuredProject.competition.organizer}
+                        </p>
+                      ) : null}
                       <p className="mt-1 font-mono text-xs text-[var(--color-ivory-subtle)]">
-                        Submitted December 3, 2026
+                        Submitted December 3, 2026 · Results pending
                       </p>
                     </div>
                   ) : null}
@@ -150,10 +95,10 @@ export default async function HomePage() {
                       aria-hidden="true"
                     />
                     <p>
-                      Read-only decision support: does not lock funds, execute
-                      transactions, or provide guaranteed financial protection. Public
-                      web interface runs explicitly labeled fictional scenarios; live
-                      Solana scanning is separately authenticated.
+                      Read-only decision support: does not custody, lock, or transfer
+                      real funds, and is not an audited production financial service.
+                      Public demo runs fictional scenarios; live Solana scanning is
+                      separately authenticated.
                     </p>
                   </div>
 
@@ -227,8 +172,8 @@ export default async function HomePage() {
                       </div>
                       <div className="flex items-center justify-between border-t border-[var(--color-rule)] px-4 py-3 text-xs text-[var(--color-ivory-muted)]">
                         <span>
-                          Inspect all 3 verified scenario stages, architecture, and test
-                          evidence
+                          Inspect all 3 verified scenario stages, interactive
+                          architecture, and 48/48 test evidence
                         </span>
                         <ArrowRight
                           className="h-3.5 w-3.5 shrink-0 text-[var(--color-brass)] transition-transform group-hover:translate-x-1"
@@ -239,6 +184,44 @@ export default async function HomePage() {
                   ) : null}
                 </div>
               </div>
+
+              {/* CURRENTLY IN PRODUCTION — THE GLASS BETWEEN */}
+              {activeProductionProject ? (
+                <div className="mt-14 border border-[var(--color-rule)] bg-[var(--color-canvas)] p-6 sm:p-8">
+                  <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
+                    <div className="lg:col-span-8">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <StatusBadge
+                          status={activeProductionProject.status}
+                          label={activeProductionProject.statusDetail}
+                        />
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--color-ivory-subtle)]">
+                          <Film className="h-3.5 w-3.5 text-[var(--color-brass)]" aria-hidden="true" />
+                          <span>Creative Technology · Fintech Education</span>
+                        </span>
+                      </div>
+                      <h3 className="font-editorial mt-4 text-2xl font-normal text-[var(--color-ivory)] sm:text-3xl">
+                        {activeProductionProject.name}
+                      </h3>
+                      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--color-ivory-muted)]">
+                        {activeProductionProject.summary}
+                      </p>
+                      <p className="mt-3 font-mono text-[11px] text-[var(--color-amber)]">
+                        Currently in production — not yet completed or submitted.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">
+                      <Link
+                        href={`/projects/${activeProductionProject.slug}`}
+                        className="inline-flex items-center gap-2 border border-[var(--color-rule-strong)] px-5 py-3 text-xs font-medium tracking-[0.14em] text-[var(--color-ivory)] uppercase transition-colors hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
+                      >
+                        <span>Production Dossier</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </Reveal>
           </div>
         </section>
@@ -342,17 +325,24 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* STUDIO PHILOSOPHY */}
+      {/* STUDIO PHILOSOPHY & 30-DAY EXECUTION SPRINT */}
       <section className="border-b border-[var(--color-rule)] bg-[var(--color-surface)]">
         <div className="mx-auto max-w-6xl px-6 py-20 md:py-28">
           <Reveal>
-            <div className="max-w-2xl">
-              <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
-                04 / Studio Philosophy
-              </p>
-              <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)] sm:text-5xl">
-                Rigorous engineering, honest boundaries.
-              </h2>
+            <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+              <div className="lg:col-span-7">
+                <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
+                  04 / Studio Philosophy
+                </p>
+                <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)] sm:text-5xl">
+                  Rigorous engineering, honest boundaries.
+                </h2>
+              </div>
+              <div className="lg:col-span-5">
+                <p className="text-sm leading-relaxed text-[var(--color-ivory-muted)]">
+                  {SITE_CONFIG.sprintStandard.summary}
+                </p>
+              </div>
             </div>
 
             <div className="mt-12 grid gap-px border border-[var(--color-rule)] bg-[var(--color-rule)] sm:grid-cols-2 lg:grid-cols-4">
@@ -433,11 +423,11 @@ export default async function HomePage() {
                 06 / Collaboration
               </p>
               <h2 className="font-editorial mt-3 text-3xl font-normal tracking-tight text-[#0B0C0E] sm:text-5xl">
-                Exploring a product, technical pilot, or research collaboration?
+                The future is built, not predicted.
               </h2>
               <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#38342E] sm:text-base">
-                Reach out directly for product feedback, Solana treasury pilot
-                conversations, or independent software and applied AI collaborations.
+                Reach out directly for product collaborations, Solana treasury pilot
+                conversations, technical contracts, or independent research partnerships.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 md:col-span-4 md:justify-end">

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-05T13:20:00Z",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "priority": "P0",
+      "title": "Complete TG-SYNC-001 handshake on thebvilder/treasury-guard infra/studio-coordination",
+      "owner": "antigravity",
+      "branch": "infra/studio-coordination",
+      "status": "completed",
+      "evidence": "Pushed AGENT_ACK.json at commit d3c04adb4f6c4211df6e668379c3e4c9d9f137c4 observing eac4d31717f60924b4246c2b26aebd9ed370317a; zero app code modified."
+    },
+    {
+      "id": "TASK-002",
+      "priority": "P0",
+      "title": "Build and harden bounded studio-sync runner, wrapper, tests, and Antigravity Hourly Agent Sync policy",
+      "owner": "antigravity",
+      "branch": "feature/cinematic-experience",
+      "status": "completed",
+      "evidence": "Hardened scripts/run-studio-sync.sh + scripts/studio-sync.mjs + src/lib/studio-sync.ts + 9 positive/negative tests in tests/studio-sync.test.ts (58/58 Vitest passing) + live dry-run/pause/lock/env-scrub checks + least-privilege automation policy (zero raw git/node/write_file/MCP grants, paused awaiting ChatGPT review)."
+    },
+    {
+      "id": "TASK-003",
+      "priority": "P0",
+      "title": "Execute time-boxed vinext Cloudflare Workers Free evaluation (Option B)",
+      "owner": "antigravity",
+      "branch": "infra/cloudflare-vinext-eval",
+      "status": "completed",
+      "evidence": "e3a5d81 + VINEXT_EVALUATION.md: deployed fail-closed bvilder-labs-vinext-eval (1,559.55 KiB gzip, 44ms startup, 18/18 HTTP 200); live wrangler tail showed 22/25 calls > 10ms CPU (median 34ms, warm / 74ms, /studio 23-25ms, API 14-15ms, OG 399-715ms) -> NO-GO for Workers Free. Recommended fallback: Workers Paid ($5/mo) + OpenNext + R2 cache."
+    },
+    {
+      "id": "TASK-004",
+      "priority": "P0",
+      "title": "Verify Treasury Guard hackathon release status without modifying release PR",
+      "owner": "antigravity",
+      "branch": "audit/release-evidence",
+      "status": "completed",
+      "evidence": "Verified 3220f9a untouched, live demo HTTP/2 200 with HSTS/DENY and CoinGecko attribution; confirmed open gaps (monitor processed:0, demo video, submission receipt) before Dec 15."
+    },
+    {
+      "id": "TASK-005",
+      "priority": "P1",
+      "title": "Establish central schema-validated STUDIO_REGISTRY.json across accessible studio projects",
+      "owner": "antigravity",
+      "branch": "feature/cinematic-experience",
+      "status": "completed",
+      "evidence": "STUDIO_REGISTRY.json validated by tests/governance.test.ts covering bvilder-labs, treasury-guard, velo, the-glass-between, and isolated concept/research pipeline entries."
+    },
+    {
+      "id": "TASK-006",
+      "priority": "P0",
+      "title": "Enable BVILDER LABS Hourly Agent Sync and run next autonomous ChatGPT->Antigravity round-trip validation task",
+      "owner": "founder",
+      "branch": "feature/cinematic-experience",
+      "status": "awaiting_approval",
+      "dependsOn": ["TASK-001", "TASK-002"]
+    },
+    {
+      "id": "TASK-007",
+      "priority": "P0",
+      "title": "Approve Production hosting tier (Cloudflare Workers Paid $5/mo + OpenNext + R2 cache vs Vercel Pro $20/seat/mo)",
+      "owner": "founder",
+      "branch": "infra/cloudflare-evaluation",
+      "status": "awaiting_approval",
+      "dependsOn": ["TASK-003"]
+    },
+    {
+      "id": "TASK-008",
+      "priority": "P1",
+      "title": "Configure Production Neon branch + bvilder_app_runtime, Production OAuth App, R2 cache, bvilderlabs.com DNS/DNSSEC/301 redirect, and merge PR #1",
+      "owner": "antigravity",
+      "branch": "main",
+      "status": "awaiting_approval",
+      "dependsOn": ["TASK-007"]
+    }
+  ]
+}

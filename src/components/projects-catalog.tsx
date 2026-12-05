@@ -4,11 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  PROJECT_CATEGORIES,
-  PROJECT_STATUSES,
-  type Project,
-} from "@/lib/content-schema";
+import { PROJECT_CATEGORIES, PROJECT_STATUSES } from "@/lib/constants";
+import type { Project } from "@/lib/content-schema";
 import { StatusBadge } from "./status-badge";
 
 export function ProjectsCatalog({ projects }: { projects: Project[] }) {
@@ -274,7 +271,29 @@ export function ProjectsCatalog({ projects }: { projects: Project[] }) {
                         />
                       </div>
                     </Link>
-                  ) : null}
+                  ) : (
+                    <Link
+                      href={`/projects/${project.slug}`}
+                      className="flex h-full min-h-[220px] flex-col justify-between border border-[var(--color-rule)] bg-[var(--color-canvas)] p-6 transition-colors hover:border-[var(--color-brass)]"
+                    >
+                      <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.16em] text-[var(--color-amber)] uppercase">
+                        <span>{project.classification ?? project.status}</span>
+                        <span>Visuals Pending QA</span>
+                      </div>
+                      <div className="my-6">
+                        <p className="font-editorial text-2xl text-[var(--color-ivory)]">
+                          {project.name}
+                        </p>
+                        <p className="mt-2 text-xs leading-relaxed text-[var(--color-ivory-muted)]">
+                          Active studio production. Verified captures and demonstration
+                          media will be published only upon completion.
+                        </p>
+                      </div>
+                      <span className="font-mono text-[11px] text-[var(--color-brass)]">
+                        Open Production Dossier →
+                      </span>
+                    </Link>
+                  )}
                 </div>
               </article>
             );

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getStudioStorageStatus } from "@/lib/auth";
+import { getAllProjects } from "@/lib/content";
 import { checkRateLimit, clearRateLimitBuckets } from "@/lib/rate-limit";
 import {
+  getClientKey,
   safeCompare,
   sanitizeSlug,
   signSessionToken,
@@ -111,5 +114,43 @@ describe("Security primitives", () => {
 
     const otherClient = checkRateLimit("test-ns", "client-b", 3, 60_000);
     expect(otherClient.allowed).toBe(true);
+  });
+
+  it("prioritizes Cloudflare cf-connecting-ip over spoofable x-forwarded-for", () => {
+    const reqA = new Request("https://bvilderlabs.com/api/contact", {
+      headers: {
+        "cf-connecting-ip": "198.51.100.10",
+        "x-forwarded-for": "203.0.113.1",
+      },
+    });
+    const reqB = new Request("https://bvilderlabs.com/api/contact", {
+      headers: {
+        "cf-connecting-ip": "198.51.100.10",
+        "x-forwarded-for": "203.0.113.99",
+      },
+    });
+    expect(getClientKey(reqA)).toBe(getClientKey(reqB));
+  });
+
+  it("detects Cloudflare Workers hosted runtime fail-closed mode and serves bundled Git baseline without disk reads", async () => {
+    const prevCf = process.env.CLOUDFLARE_WORKERS;
+    const prevDb = process.env.DATABASE_URL;
+    try {
+      process.env.CLOUDFLARE_WORKERS = "1";
+      delete process.env.DATABASE_URL;
+      const status = getStudioStorageStatus();
+      expect(status.isHostedRuntime).toBe(true);
+      expect(status.mode).toBe("hosted-read-only");
+
+      const projects = await getAllProjects();
+      expect(projects.map((p) => p.slug)).toContain("treasury-guard");
+      expect(projects.map((p) => p.slug)).toContain("the-glass-between");
+      expect(projects.map((p) => p.slug)).toContain("velo");
+    } finally {
+      if (prevCf === undefined) delete process.env.CLOUDFLARE_WORKERS;
+      else process.env.CLOUDFLARE_WORKERS = prevCf;
+      if (prevDb === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDb;
+    }
   });
 });
