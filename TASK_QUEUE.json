@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-05T13:20:00Z",
+  "updatedAt": "2026-12-05T13:35:00Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -14,11 +14,20 @@
     {
       "id": "TASK-002",
       "priority": "P0",
-      "title": "Build and harden bounded studio-sync runner, wrapper, tests, and Antigravity Hourly Agent Sync policy",
+      "title": "Close all 6 unattended sync blockers (isolated clones, remote identity check, unified policy, pinned SHA-256/env-i runtime, disposable-repo tests, deterministic ack scope)",
       "owner": "antigravity",
-      "branch": "feature/cinematic-experience",
+      "branch": "infra/studio-coordination",
       "status": "completed",
-      "evidence": "Hardened scripts/run-studio-sync.sh + scripts/studio-sync.mjs + src/lib/studio-sync.ts + 9 positive/negative tests in tests/studio-sync.test.ts (58/58 Vitest passing) + live dry-run/pause/lock/env-scrub checks + least-privilege automation policy (zero raw git/node/write_file/MCP grants, paused awaiting ChatGPT review)."
+      "evidence": "Unified scripts/studio-sync-policy.mjs + pinned SHA-256/env-i runtime outside dev worktrees + isolated clones + 60/60 Vitest passing incl. disposable-repo ack/dedup/failed-push/dirty-worktree/malicious-handoff tests; scheduled automation paused pending independent review."
+    },
+    {
+      "id": "TASK-009",
+      "priority": "P1",
+      "title": "Prepare zero-cost hosting architecture spec (static public delivery + lightweight authenticated /api/* Worker)",
+      "owner": "antigravity",
+      "branch": "infra/studio-coordination",
+      "status": "completed",
+      "evidence": "ZERO_COST_HOSTING_ARCHITECTURE.md + ADR-012 preserving RC3 cinematic 3D, Neon bvilder_app_runtime, fail-closed 503 contact persistence, and owner OAuth at $0/mo; no paid services activated."
     },
     {
       "id": "TASK-003",

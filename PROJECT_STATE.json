@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-05T13:20:00Z",
+  "updatedAt": "2026-12-05T13:35:00Z",
   "studio": "BVILDER LABS",
   "repository": "thebvilder/bvilder-labs",
   "visibility": "private",
@@ -43,10 +43,16 @@
     "handshakeRepo": "thebvilder/treasury-guard",
     "handshakeBranch": "infra/studio-coordination",
     "handshakeAckCommit": "d3c04adb4f6c4211df6e668379c3e4c9d9f137c4",
-    "syncWrapper": "scripts/run-studio-sync.sh (only command granted to scheduled automation; accepts only --apply|--dry-run; scrubs secret env vars)",
-    "syncRunner": "scripts/studio-sync.mjs + src/lib/studio-sync.ts (strict git subcommand & refspec allowlist, branch/file allowlist, dirty-worktree refusal, pre-commit staged allowlist, locks, deduplication, expiration, bounded retries, embedded-command blocking, pause flag)",
-    "scheduledAutomation": "BVILDER LABS Hourly Agent Sync (CRON_TZ=Africa/Lagos 15 * * * *; hardened least-privilege policy with zero raw git/node/write_file/MCP grants; paused/disabled awaiting independent ChatGPT review and founder enablement)",
-    "roundTripAutonomousProof": "pending (handshake TG-SYNC-001 acknowledged; hardening verified via 58/58 automated tests + live positive/negative CLI checks; awaiting ChatGPT audit and founder enablement)"
+    "bvilderLabsCoordinationBranch": "infra/studio-coordination (created from reviewed baseline without touching main or PR #1)",
+    "isolatedClones": [
+      "/Users/mac/.gemini/antigravity/studio-sync/clones/treasury-guard",
+      "/Users/mac/.gemini/antigravity/studio-sync/clones/bvilder-labs"
+    ],
+    "pinnedRuntime": "/Users/mac/.gemini/antigravity/studio-sync/pinned (0555/0444 read-only with SHA256SUMS verification + env -i minimal allowlist)",
+    "unifiedPolicyModule": "scripts/studio-sync-policy.mjs (imported directly by scripts/studio-sync.mjs, src/lib/studio-sync.ts, and tests/studio-sync.test.ts; zero duplicated validation)",
+    "phase1ScopeLimit": "Deterministic acknowledgement ONLY ('read-only coordination handshake' -> AGENT_ACK.json status:'acknowledged'; remote instructions treated strictly as inert data; autonomous task completion NOT claimed)",
+    "scheduledAutomation": "BVILDER LABS Hourly Agent Sync (CRON_TZ=Africa/Lagos 15 * * * *; points strictly to pinned wrapper + isolated clone read-only state; paused/disabled awaiting independent ChatGPT review and founder audit of inherited global permissions)",
+    "roundTripAutonomousProof": "not_claimed (all 6 review blockers closed and tested against disposable Git repositories; autonomous end-to-end execution remains paused pending independent verification)"
   },
   "domain": {
     "apex": "bvilderlabs.com",
@@ -68,7 +74,7 @@
     "productionBranchProvisioned": false
   },
   "verifiedEvidence": {
-    "automatedTests": "58/58 Vitest passing across 8 suites (incl. 9 positive/negative studio-sync hardening & CLI rejection tests + governance registry validation)",
+    "automatedTests": "60/60 Vitest passing across 8 suites (incl. 11 unified policy + disposable-repo ack/dedup/failed-push/dirty-worktree/malicious-handoff/SHA-256 tamper tests)",
     "bundleBudget": "status: ok, 0 violations, 0 Zod client leaks, lazy WebGL chunk 553 KB",
     "npmAuditProd": "0 high/critical vulnerabilities",
     "rc3Interactive3DDesktop": "60.2 FPS mean (P95 16.8ms, 0 dropped frames, 0ms scroll long tasks on Intel Iris Plus 645 Metal)",
@@ -80,7 +86,8 @@
     "cloudflareComparison": {
       "openNext": "2,156.57 KiB gzip, 210ms startup, 18/18 HTTP 200, median 189ms CPU (15/17 > 10ms), 100% Next.js parity with Vercel Staging",
       "vinext": "1,559.55 KiB gzip, 44ms startup, 18/18 HTTP 200, median 34ms CPU (22/25 > 10ms), requires Vite 8 + Vitest 5 + ESM divergence",
-      "verdict": "NO-GO for Cloudflare Workers Free (10ms CPU cap) on both OpenNext and vinext. Preferred production path: Cloudflare Workers Paid ($5/mo, 30,000ms CPU) + OpenNext + R2 incremental cache."
+      "zeroCostAlternative": "ZERO_COST_HOSTING_ARCHITECTURE.md: $0/mo static public delivery (Next.js output:export on Cloudflare Workers Static Assets, 0ms CPU) + lightweight pure-Fetch /api/* Worker (1-6ms CPU, Web Crypto OAuth, Neon bvilder_app_runtime); awaiting founder approval to prototype.",
+      "verdict": "NO-GO for full-SSR on Cloudflare Workers Free. Viable paths: (A) $0/mo Static Public + Pure /api/* Worker (ZERO_COST_HOSTING_ARCHITECTURE.md), or (B) Cloudflare Workers Paid ($5/mo) + OpenNext + R2 cache."
     },
     "treasuryGuardReleaseAudit": {
       "releaseBranch": "audit/release-evidence (3220f9a, PR #1 untouched)",
