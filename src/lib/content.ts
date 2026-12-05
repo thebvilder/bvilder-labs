@@ -172,10 +172,11 @@ function mergeCollectionWithNeon<T>(
   getId: (item: T) => string,
   parser: { parse: (input: unknown) => T }
 ): { items: T[]; meta: Record<string, StudioRecordMeta> } {
+  const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   const merged = new Map<string, T>();
   const meta: Record<string, StudioRecordMeta> = {};
 
-  for (const item of gitItems) {
+  for (const item of strictAuthoritative ? [] : gitItems) {
     const id = getId(item);
     merged.set(id, item);
     meta[id] = {
@@ -184,6 +185,10 @@ function mergeCollectionWithNeon<T>(
       updatedBy: "git-seed",
       updatedAt: null,
     };
+  }
+
+  if (strictAuthoritative && dbRows === null) {
+    throw new Error("Authoritative content database required for production export");
   }
 
   if (dbRows) {
@@ -199,6 +204,9 @@ function mergeCollectionWithNeon<T>(
           updatedAt: String(row.updated_at),
         };
       } catch {
+        if (strictAuthoritative) {
+          throw new Error("Invalid authoritative content row; refusing static release");
+        }
         auditLog("content.invalid_db_row_skipped", {
           collection: row.collection,
           itemId: row.item_id,
@@ -213,14 +221,24 @@ function mergeCollectionWithNeon<T>(
 async function fetchNeonRowsWithFallback(
   collection?: ContentCollection
 ): Promise<{ rows: StudioDbRow[] | null; fallbackActive: boolean }> {
+  const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   if (!process.env.DATABASE_URL?.trim()) {
+    if (strictAuthoritative) {
+      throw new Error("Authoritative content database required for production export");
+    }
     return { rows: null, fallbackActive: false };
   }
 
   try {
     const rows = await fetchStudioContentRows(collection);
+    if (strictAuthoritative && rows === null) {
+      throw new Error("Authoritative content database required for production export");
+    }
     return { rows, fallbackActive: false };
   } catch (error) {
+    if (strictAuthoritative) {
+      throw new Error("Authoritative content read failed; refusing static release");
+    }
     auditLog("content.db_fallback", {
       collection: collection ?? "all",
       errorName: error instanceof Error ? error.name : "UnknownError",

@@ -6,6 +6,11 @@
 # next.js
 /.next/
 /out/
+out/
+.out-*
+.cloudflare-build/
+.api-routes-staged/
+.tests-staged/
 
 # production
 /build
