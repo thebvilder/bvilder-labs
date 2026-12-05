@@ -60,6 +60,41 @@ const taskQueueSchema = z.object({
     .min(1),
 });
 
+const studioRegistrySchema = z.object({
+  schemaVersion: z.string().min(1),
+  updatedAt: z.string().min(10),
+  studio: z.literal("BVILDER LABS"),
+  governancePolicy: z.object({
+    strictProjectIsolation: z.literal(true),
+    sharedCredentialsPermitted: z.literal(false),
+    privacyBoundary: z.string().min(10),
+  }),
+  projects: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        name: z.string().min(2),
+        priority: z.enum(["P0", "P1", "P2"]),
+        stage: z.enum([
+          "research",
+          "concept",
+          "prototype",
+          "sandbox-mvp",
+          "submitted-competition-entry",
+          "hackathon-preview",
+          "shipped-preview",
+          "production",
+        ]),
+        repository: z.string().nullable(),
+        repositoryStatus: z.string().min(3),
+        coordinationIntegrated: z.boolean(),
+        releaseEvidence: z.string().min(10),
+        founderBlockers: z.array(z.string().min(5)),
+      })
+    )
+    .min(4),
+});
+
 const SECRET_LEAK_PATTERNS = [
   /ghp_[A-Za-z0-9]{20,}/,
   /gho_[A-Za-z0-9]{20,}/,
@@ -70,12 +105,17 @@ const SECRET_LEAK_PATTERNS = [
 ];
 
 describe("Studio shared coordination governance", () => {
-  it("validates PROJECT_STATE.json and TASK_QUEUE.json schemas", async () => {
+  it("validates PROJECT_STATE.json, TASK_QUEUE.json, and STUDIO_REGISTRY.json schemas", async () => {
     const stateRaw = await fs.readFile(path.join(ROOT, "PROJECT_STATE.json"), "utf8");
     const queueRaw = await fs.readFile(path.join(ROOT, "TASK_QUEUE.json"), "utf8");
+    const registryRaw = await fs.readFile(
+      path.join(ROOT, "STUDIO_REGISTRY.json"),
+      "utf8"
+    );
 
     expect(() => projectStateSchema.parse(JSON.parse(stateRaw))).not.toThrow();
     expect(() => taskQueueSchema.parse(JSON.parse(queueRaw))).not.toThrow();
+    expect(() => studioRegistrySchema.parse(JSON.parse(registryRaw))).not.toThrow();
   });
 
   it("ensures coordination files exist and contain zero leaked credentials", async () => {
@@ -84,6 +124,7 @@ describe("Studio shared coordination governance", () => {
       "DECISIONS.md",
       "PROJECT_STATE.json",
       "TASK_QUEUE.json",
+      "STUDIO_REGISTRY.json",
       "ENGINEERING_STANDARDS.md",
     ];
 

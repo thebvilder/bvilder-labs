@@ -27,4 +27,17 @@ Records meaningful architectural and founder decisions so ChatGPT and Antigravit
 ## ADR-006 — GitHub Repository as Shared Cross-Agent Coordination Layer
 - **Date:** 2026-12-05 | **Status:** Implemented
 - **Context:** ChatGPT currently has repository read access without confirmed write permissions; Antigravity executes repository, CLI, and verification workflows.
-- **Decision:** Maintain machine-readable `PROJECT_STATE.json`, `TASK_QUEUE.json`, `DECISIONS.md`, and concise `AGENTS.md` in GitHub (validated by automated tests with secret-leak checks) instead of broad tokens or exposing local terminals/secrets. Any future automated ChatGPT-to-GitHub write bridge must be scoped strictly to PR/issue creation on coordination files with explicit founder authorization.
+- **Decision:** Maintain machine-readable `PROJECT_STATE.json`, `TASK_QUEUE.json`, `STUDIO_REGISTRY.json`, `DECISIONS.md`, and concise `AGENTS.md` in GitHub (validated by automated tests with secret-leak checks) instead of broad tokens or exposing local terminals/secrets. Any future automated ChatGPT-to-GitHub write bridge must be scoped strictly to PR/issue creation on coordination files with explicit founder authorization.
+
+## ADR-007 — Fail-Closed Cloudflare Evaluation Gate & Deferred Email DNS
+- **Date:** 2026-12-05 | **Status:** Implemented (`bvilder-labs-eval`, `4fc1209`)
+- **Decision:** Isolated `env.evaluation` target backed by fail-closed `401` + `X-Robots-Tag: noindex, nofollow` Worker gate, exact evaluation origin override, and deferred email DNS records (`MX`/`SPF`/`DKIM`/`DMARC`) until email architecture is confirmed.
+
+## ADR-008 — Cloudflare Workers Free NO-GO (OpenNext & `vinext`); Workers Paid (`\$5/mo`) + OpenNext + R2 Cache Recommended
+- **Date:** 2026-12-05 | **Status:** Recommended (Awaiting Founder Financial Approval)
+- **Context:** Live `wrangler tail` edge telemetry proved both OpenNext (`15/17` calls > `10 ms`, median `189 ms`) and `vinext@1.4.7` (`22/25` calls > `10 ms`, median `34 ms`, warm `/` `74 ms`, `/studio` `23–25 ms`, API `14–15 ms`) exceed Cloudflare Workers Free's guaranteed `10 ms` CPU ceiling.
+- **Decision:** Stopped the `vinext` experiment within time-box and recommended **Cloudflare Workers Paid (`\$5/mo`, 30,000 ms CPU, 10 MiB script, 10M req/mo) + OpenNext (`@opennextjs/cloudflare`) + Cloudflare R2 Incremental Cache** for 100% Next.js `16.5.0` parity with Vercel Staging at 75% lower cost than Vercel Pro (`\$20/seat/mo`).
+
+## ADR-009 — Bounded Cross-Agent Sync (`TG-SYNC-001` & Hourly Automation)
+- **Date:** 2026-12-05 | **Status:** Handshake Complete; Automation Pending Founder Enablement
+- **Decision:** Completed `TG-SYNC-001` acknowledgement (`d3c04ad` on `thebvilder/treasury-guard` `infra/studio-coordination`), implemented `scripts/studio-sync.mjs` with strict schema/scope allowlist, atomic TTL lock, deduplication, bounded retries, and pause control (zero arbitrary command execution), and created native Antigravity scheduled automation `BVILDER LABS Hourly Agent Sync` (`CRON_TZ=Africa/Lagos 15 * * * *`) pending 1-click founder enablement.
