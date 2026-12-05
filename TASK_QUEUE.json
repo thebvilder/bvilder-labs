@@ -26,8 +26,8 @@
       "title": "Evaluate OpenNext vs vinext and configure isolated infra/cloudflare-evaluation branch",
       "owner": "antigravity",
       "branch": "infra/cloudflare-evaluation",
-      "status": "in_progress",
-      "evidence": "Empirical vinext check + @opennextjs/cloudflare build + workerd CPU/memory profiling."
+      "status": "completed",
+      "evidence": "CLOUDFLARE_EVALUATION.md: OpenNext 2,155.73 KiB gzip (<3 MiB), 29/29 static routes, 16/16 workerd HTTP 200, contact fail-closed 503, Lighthouse 96 Desktop / 94 Mobile, vinext@1.4.7 check 96% compatible."
     },
     {
       "id": "TASK-004",
