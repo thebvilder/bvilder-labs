@@ -123,12 +123,15 @@ export default async function StudioPage({
 
       <StudioDashboard
         ownerLogin={session.login}
-        githubWriteConfigured={config.githubWriteConfigured}
-        githubWriteRepo={config.githubWriteRepo}
-        githubWriteBranch={config.githubWriteBranch}
-        isHostedRuntime={config.isHostedRuntime}
-        blockedProtectedBranch={config.blockedProtectedBranch}
-        initialData={initialData}
+        storageMode={initialData.storageMode}
+        fallbackActive={initialData.fallbackActive}
+        initialData={{
+          projects: initialData.projects,
+          research: initialData.research,
+          experiments: initialData.experiments,
+          journal: initialData.journal,
+        }}
+        initialMeta={initialData.meta}
       />
     </div>
   );

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { getAllResearch } from "@/lib/content";
 
+export const revalidate = 300;
+
 export const metadata: Metadata = {
   title: "Research",
   description:

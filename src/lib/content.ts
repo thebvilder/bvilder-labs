@@ -1,6 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
-import { getGitHubContentWriteConfig } from "./auth";
+import { getStudioStorageStatus } from "./auth";
 import {
   experimentSchema,
   journalEntrySchema,
@@ -11,21 +11,69 @@ import {
   type Project,
   type ResearchArticle,
 } from "./content-schema";
-import { sanitizeSlug } from "./security";
+import { auditLog, sanitizeSlug } from "./security";
+import {
+  deleteStudioDraftTransactional,
+  fetchStudioContentRows,
+  fetchStudioRevisions,
+  restoreStudioRevisionTransactional,
+  StudioDbError,
+  upsertStudioRecordTransactional,
+  type StudioDbRow,
+  type StudioRevisionAction,
+  type StudioRevisionRecord,
+} from "./studio-db";
 
 const CONTENT_ROOT = path.join(process.cwd(), "content");
 
+export type ContentCollection = "projects" | "research" | "experiments" | "journal";
+
+export interface StudioRecordMeta {
+  version: number; // 0 indicates unseeded immutable Git baseline; >=1 indicates persisted in Neon
+  source: "git-seed" | "studio" | "local-repository";
+  updatedBy: string;
+  updatedAt: string | null;
+}
+
+export interface StudioCollectionsWithMeta {
+  projects: Project[];
+  research: ResearchArticle[];
+  experiments: Experiment[];
+  journal: JournalEntry[];
+  meta: Record<ContentCollection, Record<string, StudioRecordMeta>>;
+  storageMode: "neon-postgresql" | "local-repository" | "hosted-read-only";
+  fallbackActive: boolean;
+}
+
+export interface ContentWriteResult {
+  savedTo: "neon-postgresql" | "local-repository";
+  collection: ContentCollection;
+  itemId: string;
+  version: number;
+  action: StudioRevisionAction;
+  revisionId?: number;
+}
+
 export class ContentWritePolicyError extends Error {
   public readonly statusCode: number;
+  public readonly code: string;
+  public readonly currentVersion?: number;
 
-  constructor(message: string, statusCode: number) {
+  constructor(
+    message: string,
+    statusCode: number,
+    code = "policy_error",
+    currentVersion?: number
+  ) {
     super(message);
     this.name = "ContentWritePolicyError";
     this.statusCode = statusCode;
+    this.code = code;
+    this.currentVersion = currentVersion;
   }
 }
 
-async function readJsonFiles<T>(
+async function readGitJsonFiles<T>(
   dirName: string,
   parser: { parse: (input: unknown) => T }
 ): Promise<T[]> {
@@ -49,11 +97,143 @@ async function readJsonFiles<T>(
   return items;
 }
 
-export async function getAllProjects(options?: { includeDrafts?: boolean }): Promise<Project[]> {
-  const all = await readJsonFiles("projects", projectSchema);
+async function readGitJournalEntries(): Promise<JournalEntry[]> {
+  const filePath = path.join(CONTENT_ROOT, "journal", "entries.json");
+  let raw: string;
+  try {
+    raw = await fs.readFile(filePath, "utf8");
+  } catch {
+    return [];
+  }
+
+  const parsed = JSON.parse(raw);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.map((item) => journalEntrySchema.parse(item));
+}
+
+function parseCollectionItem(
+  collection: ContentCollection,
+  rawPayload: unknown
+): { itemId: string; publicationStatus: "draft" | "published"; validated: unknown } {
+  if (collection === "projects") {
+    const parsed = projectSchema.parse(rawPayload);
+    return {
+      itemId: parsed.slug,
+      publicationStatus: parsed.publicationStatus,
+      validated: parsed,
+    };
+  }
+  if (collection === "research") {
+    const parsed = researchArticleSchema.parse(rawPayload);
+    return {
+      itemId: parsed.slug,
+      publicationStatus: parsed.publicationStatus,
+      validated: parsed,
+    };
+  }
+  if (collection === "experiments") {
+    const parsed = experimentSchema.parse(rawPayload);
+    return {
+      itemId: parsed.slug,
+      publicationStatus: parsed.publicationStatus,
+      validated: parsed,
+    };
+  }
+  const parsed = journalEntrySchema.parse(rawPayload);
+  return {
+    itemId: parsed.id,
+    publicationStatus: parsed.publicationStatus,
+    validated: parsed,
+  };
+}
+
+/**
+ * Merges Neon `studio_content` rows over immutable Git baseline JSON.
+ * Authoritative rule: if a record exists in Neon (even unpublished to `draft`),
+ * the Neon row strictly overrides the Git baseline so unpublished content NEVER
+ * leaks into public pages, metadata, or sitemaps.
+ */
+function mergeCollectionWithNeon<T>(
+  gitItems: T[],
+  dbRows: StudioDbRow[] | null,
+  getId: (item: T) => string,
+  parser: { parse: (input: unknown) => T }
+): { items: T[]; meta: Record<string, StudioRecordMeta> } {
+  const merged = new Map<string, T>();
+  const meta: Record<string, StudioRecordMeta> = {};
+
+  for (const item of gitItems) {
+    const id = getId(item);
+    merged.set(id, item);
+    meta[id] = {
+      version: 0,
+      source: process.env.DATABASE_URL?.trim() ? "git-seed" : "local-repository",
+      updatedBy: "git-seed",
+      updatedAt: null,
+    };
+  }
+
+  if (dbRows) {
+    for (const row of dbRows) {
+      try {
+        const parsed = parser.parse(row.payload);
+        const id = getId(parsed);
+        merged.set(id, parsed);
+        meta[id] = {
+          version: Number(row.version),
+          source: row.source,
+          updatedBy: row.updated_by,
+          updatedAt: String(row.updated_at),
+        };
+      } catch {
+        auditLog("content.invalid_db_row_skipped", {
+          collection: row.collection,
+          itemId: row.item_id,
+        });
+      }
+    }
+  }
+
+  return { items: Array.from(merged.values()), meta };
+}
+
+async function fetchNeonRowsWithFallback(
+  collection?: ContentCollection
+): Promise<{ rows: StudioDbRow[] | null; fallbackActive: boolean }> {
+  if (!process.env.DATABASE_URL?.trim()) {
+    return { rows: null, fallbackActive: false };
+  }
+
+  try {
+    const rows = await fetchStudioContentRows(collection);
+    return { rows, fallbackActive: false };
+  } catch (error) {
+    auditLog("content.db_fallback", {
+      collection: collection ?? "all",
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return { rows: null, fallbackActive: true };
+  }
+}
+
+export async function getAllProjects(options?: {
+  includeDrafts?: boolean;
+}): Promise<Project[]> {
+  const [gitItems, { rows }] = await Promise.all([
+    readGitJsonFiles("projects", projectSchema),
+    fetchNeonRowsWithFallback("projects"),
+  ]);
+
+  const { items } = mergeCollectionWithNeon(
+    gitItems,
+    rows,
+    (item) => item.slug,
+    projectSchema
+  );
+
   const filtered = options?.includeDrafts
-    ? all
-    : all.filter((item) => item.publicationStatus === "published");
+    ? items
+    : items.filter((item) => item.publicationStatus === "published");
 
   return filtered.sort((a, b) => {
     if (a.featured !== b.featured) return a.featured ? -1 : 1;
@@ -74,10 +254,21 @@ export async function getProjectBySlug(
 export async function getAllResearch(options?: {
   includeDrafts?: boolean;
 }): Promise<ResearchArticle[]> {
-  const all = await readJsonFiles("research", researchArticleSchema);
+  const [gitItems, { rows }] = await Promise.all([
+    readGitJsonFiles("research", researchArticleSchema),
+    fetchNeonRowsWithFallback("research"),
+  ]);
+
+  const { items } = mergeCollectionWithNeon(
+    gitItems,
+    rows,
+    (item) => item.slug,
+    researchArticleSchema
+  );
+
   const filtered = options?.includeDrafts
-    ? all
-    : all.filter((item) => item.publicationStatus === "published");
+    ? items
+    : items.filter((item) => item.publicationStatus === "published");
 
   return filtered.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
@@ -95,10 +286,21 @@ export async function getResearchBySlug(
 export async function getAllExperiments(options?: {
   includeDrafts?: boolean;
 }): Promise<Experiment[]> {
-  const all = await readJsonFiles("experiments", experimentSchema);
+  const [gitItems, { rows }] = await Promise.all([
+    readGitJsonFiles("experiments", experimentSchema),
+    fetchNeonRowsWithFallback("experiments"),
+  ]);
+
+  const { items } = mergeCollectionWithNeon(
+    gitItems,
+    rows,
+    (item) => item.slug,
+    experimentSchema
+  );
+
   const filtered = options?.includeDrafts
-    ? all
-    : all.filter((item) => item.publicationStatus === "published");
+    ? items
+    : items.filter((item) => item.publicationStatus === "published");
 
   return filtered.sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -106,283 +308,112 @@ export async function getAllExperiments(options?: {
 export async function getAllJournalEntries(options?: {
   includeDrafts?: boolean;
 }): Promise<JournalEntry[]> {
-  const filePath = path.join(CONTENT_ROOT, "journal", "entries.json");
-  let raw: string;
-  try {
-    raw = await fs.readFile(filePath, "utf8");
-  } catch {
-    return [];
-  }
+  const [gitItems, { rows }] = await Promise.all([
+    readGitJournalEntries(),
+    fetchNeonRowsWithFallback("journal"),
+  ]);
 
-  const parsed = JSON.parse(raw);
-  if (!Array.isArray(parsed)) return [];
-  const entries = parsed.map((item) => journalEntrySchema.parse(item));
+  const { items } = mergeCollectionWithNeon(
+    gitItems,
+    rows,
+    (item) => item.id,
+    journalEntrySchema
+  );
+
   const filtered = options?.includeDrafts
-    ? entries
-    : entries.filter((entry) => entry.publicationStatus === "published");
+    ? items
+    : items.filter((entry) => entry.publicationStatus === "published");
 
   return filtered.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export type ContentCollection = "projects" | "research" | "experiments" | "journal";
+/**
+ * Loads all collections + optimistic-concurrency version metadata for the
+ * authenticated owner Editorial Desk (/studio).
+ */
+export async function getStudioCollections(): Promise<StudioCollectionsWithMeta> {
+  const storage = getStudioStorageStatus();
+  const [gitProjects, gitResearch, gitExperiments, gitJournal, dbResult] =
+    await Promise.all([
+      readGitJsonFiles("projects", projectSchema),
+      readGitJsonFiles("research", researchArticleSchema),
+      readGitJsonFiles("experiments", experimentSchema),
+      readGitJournalEntries(),
+      fetchNeonRowsWithFallback(),
+    ]);
 
-export interface StudioCollections {
-  projects: Project[];
-  research: ResearchArticle[];
-  experiments: Experiment[];
-  journal: JournalEntry[];
-}
+  const rowsByCollection = (col: ContentCollection): StudioDbRow[] | null =>
+    dbResult.rows ? dbResult.rows.filter((r) => r.collection === col) : null;
 
-export interface ContentWriteResult {
-  savedTo: "local-repository" | "github-repository";
-  path: string;
-  branch?: string;
-  commitUrl?: string;
-}
-
-function githubApiHeaders(token: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
-    "User-Agent": "bvilder-labs-studio-cms",
-    "Content-Type": "application/json",
-  };
-}
-
-async function readGitHubJsonFile<T>(
-  repo: string,
-  branch: string,
-  token: string,
-  repoRelativePath: string
-): Promise<T | null> {
-  const apiUrl = `https://api.github.com/repos/${repo}/contents/${repoRelativePath}?ref=${encodeURIComponent(branch)}`;
-  const res = await fetch(apiUrl, {
-    headers: githubApiHeaders(token),
-    cache: "no-store",
-  });
-  if (!res.ok) return null;
-  const payload = (await res.json()) as { content?: string; encoding?: string };
-  if (!payload.content || payload.encoding !== "base64") return null;
-  const decoded = Buffer.from(payload.content.replace(/\n/g, ""), "base64").toString("utf8");
-  return JSON.parse(decoded) as T;
-}
-
-async function readGitHubJsonDir<T>(
-  repo: string,
-  branch: string,
-  token: string,
-  dirName: string,
-  parser: { parse: (input: unknown) => T }
-): Promise<T[] | null> {
-  const apiUrl = `https://api.github.com/repos/${repo}/contents/content/${dirName}?ref=${encodeURIComponent(branch)}`;
-  const listRes = await fetch(apiUrl, {
-    headers: githubApiHeaders(token),
-    cache: "no-store",
-  });
-  if (!listRes.ok) return null;
-  const entries = (await listRes.json()) as Array<{ name: string; path: string; type: string }>;
-  if (!Array.isArray(entries)) return null;
-
-  const jsonEntries = entries
-    .filter((e) => e.type === "file" && e.name.endsWith(".json"))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const files = await Promise.all(
-    jsonEntries.map((entry) =>
-      readGitHubJsonFile<unknown>(repo, branch, token, entry.path)
-    )
+  const projectsMerged = mergeCollectionWithNeon(
+    gitProjects,
+    rowsByCollection("projects"),
+    (p) => p.slug,
+    projectSchema
+  );
+  const researchMerged = mergeCollectionWithNeon(
+    gitResearch,
+    rowsByCollection("research"),
+    (r) => r.slug,
+    researchArticleSchema
+  );
+  const experimentsMerged = mergeCollectionWithNeon(
+    gitExperiments,
+    rowsByCollection("experiments"),
+    (e) => e.slug,
+    experimentSchema
+  );
+  const journalMerged = mergeCollectionWithNeon(
+    gitJournal,
+    rowsByCollection("journal"),
+    (j) => j.id,
+    journalEntrySchema
   );
 
-  const parsed: T[] = [];
-  for (const raw of files) {
-    if (raw !== null) {
-      parsed.push(parser.parse(raw));
-    }
-  }
-  return parsed;
-}
-
-/**
- * Loads all collections for the owner Editorial Desk (/studio).
- * When durable Git-backed persistence is configured on a non-main branch, reads live
- * directly from GitHub so newly created/edited/deleted drafts are immediately visible
- * across serverless deployments.
- */
-export async function getStudioCollections(): Promise<StudioCollections> {
-  const gitCfg = getGitHubContentWriteConfig();
-
-  if (gitCfg.configured) {
-    try {
-      const [ghProjects, ghResearch, ghExperiments, ghJournalRaw] = await Promise.all([
-        readGitHubJsonDir(gitCfg.repo, gitCfg.branch, gitCfg.token, "projects", projectSchema),
-        readGitHubJsonDir(
-          gitCfg.repo,
-          gitCfg.branch,
-          gitCfg.token,
-          "research",
-          researchArticleSchema
-        ),
-        readGitHubJsonDir(
-          gitCfg.repo,
-          gitCfg.branch,
-          gitCfg.token,
-          "experiments",
-          experimentSchema
-        ),
-        readGitHubJsonFile<unknown[]>(
-          gitCfg.repo,
-          gitCfg.branch,
-          gitCfg.token,
-          "content/journal/entries.json"
-        ),
-      ]);
-
-      if (ghProjects && ghResearch && ghExperiments && Array.isArray(ghJournalRaw)) {
-        const journal = ghJournalRaw
-          .map((item) => journalEntrySchema.parse(item))
-          .sort((a, b) => b.date.localeCompare(a.date));
-
-        return {
-          projects: ghProjects.sort((a, b) => {
-            if (a.featured !== b.featured) return a.featured ? -1 : 1;
-            return b.releaseDate.localeCompare(a.releaseDate);
-          }),
-          research: ghResearch.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
-          experiments: ghExperiments.sort((a, b) => b.date.localeCompare(a.date)),
-          journal,
-        };
-      }
-    } catch {
-      // Fall back cleanly to deployment-bundled content repository if GitHub API is transiently unreachable
-    }
-  }
-
-  const [projects, research, experiments, journal] = await Promise.all([
-    getAllProjects({ includeDrafts: true }),
-    getAllResearch({ includeDrafts: true }),
-    getAllExperiments({ includeDrafts: true }),
-    getAllJournalEntries({ includeDrafts: true }),
-  ]);
-
-  return { projects, research, experiments, journal };
-}
-
-function assertWriteTargetAllowed() {
-  const gitCfg = getGitHubContentWriteConfig();
-
-  if (gitCfg.blockedProtectedBranch) {
-    throw new ContentWritePolicyError(
-      "Direct Editorial Desk writes to protected branches ('main' or 'master') are prohibited. Configure a dedicated non-main GITHUB_CONTENT_BRANCH and merge via Pull Request.",
-      403
-    );
-  }
-
-  if (gitCfg.isHostedRuntime && !gitCfg.configured) {
-    throw new ContentWritePolicyError(
-      "Hosted Editorial Desk writes require Git-backed persistence. Configure GITHUB_CONTENT_TOKEN, GITHUB_CONTENT_REPO, and a non-main GITHUB_CONTENT_BRANCH.",
-      503
-    );
-  }
-
-  return gitCfg;
-}
-
-async function commitToGitHub(
-  repoRelativePath: string,
-  contentString: string,
-  commitMessage: string
-): Promise<ContentWriteResult | null> {
-  const gitCfg = assertWriteTargetAllowed();
-  if (!gitCfg.configured) {
-    return null;
-  }
-
-  const apiBase = `https://api.github.com/repos/${gitCfg.repo}/contents/${repoRelativePath}`;
-  const headers = githubApiHeaders(gitCfg.token);
-
-  let existingSha: string | undefined;
-  const getResp = await fetch(`${apiBase}?ref=${encodeURIComponent(gitCfg.branch)}`, {
-    headers,
-    cache: "no-store",
-  });
-  if (getResp.ok) {
-    const existing = (await getResp.json()) as { sha?: string };
-    existingSha = existing.sha;
-  }
-
-  const putResp = await fetch(apiBase, {
-    method: "PUT",
-    headers,
-    body: JSON.stringify({
-      message: commitMessage,
-      content: Buffer.from(contentString, "utf8").toString("base64"),
-      branch: gitCfg.branch,
-      ...(existingSha ? { sha: existingSha } : {}),
-    }),
-  });
-
-  if (!putResp.ok) {
-    throw new Error(`GitHub content commit failed with status ${putResp.status}`);
-  }
-
-  const result = (await putResp.json()) as { commit?: { html_url?: string } };
   return {
-    savedTo: "github-repository",
-    path: repoRelativePath,
-    branch: gitCfg.branch,
-    commitUrl: result.commit?.html_url,
+    projects: projectsMerged.items.sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      return b.releaseDate.localeCompare(a.releaseDate);
+    }),
+    research: researchMerged.items.sort((a, b) =>
+      b.publishedAt.localeCompare(a.publishedAt)
+    ),
+    experiments: experimentsMerged.items.sort((a, b) => b.date.localeCompare(a.date)),
+    journal: journalMerged.items.sort((a, b) => b.date.localeCompare(a.date)),
+    meta: {
+      projects: projectsMerged.meta,
+      research: researchMerged.meta,
+      experiments: experimentsMerged.meta,
+      journal: journalMerged.meta,
+    },
+    storageMode: storage.mode,
+    fallbackActive: dbResult.fallbackActive,
   };
 }
 
-async function deleteFromGitHub(
-  repoRelativePath: string,
-  commitMessage: string
-): Promise<ContentWriteResult | null> {
-  const gitCfg = assertWriteTargetAllowed();
-  if (!gitCfg.configured) {
+async function readSingleGitBaseline(
+  collection: ContentCollection,
+  itemId: string
+): Promise<{ publicationStatus: "draft" | "published"; payload: unknown } | null> {
+  if (collection === "journal") {
+    const entries = await readGitJournalEntries();
+    const match = entries.find((e) => e.id === itemId);
+    return match
+      ? { publicationStatus: match.publicationStatus, payload: match }
+      : null;
+  }
+
+  const filePath = path.join(CONTENT_ROOT, collection, `${itemId}.json`);
+  try {
+    const raw = JSON.parse(await fs.readFile(filePath, "utf8")) as unknown;
+    const parsed = parseCollectionItem(collection, raw);
+    return {
+      publicationStatus: parsed.publicationStatus,
+      payload: parsed.validated,
+    };
+  } catch {
     return null;
   }
-
-  const apiBase = `https://api.github.com/repos/${gitCfg.repo}/contents/${repoRelativePath}`;
-  const headers = githubApiHeaders(gitCfg.token);
-
-  const getResp = await fetch(`${apiBase}?ref=${encodeURIComponent(gitCfg.branch)}`, {
-    headers,
-    cache: "no-store",
-  });
-  if (getResp.status === 404) {
-    throw new ContentWritePolicyError("Requested content record does not exist.", 404);
-  }
-  if (!getResp.ok) {
-    throw new Error(`GitHub content lookup failed with status ${getResp.status}`);
-  }
-
-  const existing = (await getResp.json()) as { sha?: string };
-  if (!existing.sha) {
-    throw new Error("Unable to resolve file SHA for GitHub content deletion.");
-  }
-
-  const delResp = await fetch(apiBase, {
-    method: "DELETE",
-    headers,
-    body: JSON.stringify({
-      message: commitMessage,
-      sha: existing.sha,
-      branch: gitCfg.branch,
-    }),
-  });
-
-  if (!delResp.ok) {
-    throw new Error(`GitHub content deletion failed with status ${delResp.status}`);
-  }
-
-  const result = (await delResp.json()) as { commit?: { html_url?: string } };
-  return {
-    savedTo: "github-repository",
-    path: repoRelativePath,
-    branch: gitCfg.branch,
-    commitUrl: result.commit?.html_url,
-  };
 }
 
 async function writeAtomicFile(absolutePath: string, data: string): Promise<void> {
@@ -396,127 +427,305 @@ async function writeAtomicFile(absolutePath: string, data: string): Promise<void
 export async function saveContentItem(
   collection: ContentCollection,
   rawPayload: unknown,
-  actorLogin: string
+  actorLogin: string,
+  options?: {
+    expectedVersion?: number | null;
+    summary?: string;
+  }
 ): Promise<ContentWriteResult> {
-  if (collection === "journal") {
-    const entry = journalEntrySchema.parse(rawPayload);
-    const { journal: existing } = await getStudioCollections();
-    const next = existing.filter((item) => item.id !== entry.id);
-    next.push(entry);
-    next.sort((a, b) => b.date.localeCompare(a.date));
-
-    const serialized = `${JSON.stringify(next, null, 2)}\n`;
-    const relPath = "content/journal/entries.json";
-
-    const githubResult = await commitToGitHub(
-      relPath,
-      serialized,
-      `content(journal): update ${entry.id} via Studio (${actorLogin})`
-    );
-    if (githubResult) return githubResult;
-
-    await writeAtomicFile(path.join(CONTENT_ROOT, "journal", "entries.json"), serialized);
-    return { savedTo: "local-repository", path: relPath };
-  }
-
-  let slug: string;
-  let validated: unknown;
-
-  if (collection === "projects") {
-    const parsed = projectSchema.parse(rawPayload);
-    slug = parsed.slug;
-    validated = parsed;
-  } else if (collection === "research") {
-    const parsed = researchArticleSchema.parse(rawPayload);
-    slug = parsed.slug;
-    validated = parsed;
-  } else {
-    const parsed = experimentSchema.parse(rawPayload);
-    slug = parsed.slug;
-    validated = parsed;
-  }
-
-  const safe = sanitizeSlug(slug);
-  if (!safe) {
-    throw new ContentWritePolicyError("Invalid content slug.", 400);
-  }
-
-  const serialized = `${JSON.stringify(validated, null, 2)}\n`;
-  const relPath = `content/${collection}/${safe}.json`;
-
-  const githubResult = await commitToGitHub(
-    relPath,
-    serialized,
-    `content(${collection}): update ${safe} via Studio (${actorLogin})`
+  const { itemId, publicationStatus, validated } = parseCollectionItem(
+    collection,
+    rawPayload
   );
-  if (githubResult) return githubResult;
+  const safe = sanitizeSlug(itemId);
+  if (!safe) {
+    throw new ContentWritePolicyError("Invalid content identifier.", 400, "invalid_id");
+  }
 
-  await writeAtomicFile(path.join(CONTENT_ROOT, collection, `${safe}.json`), serialized);
-  return { savedTo: "local-repository", path: relPath };
+  const storage = getStudioStorageStatus();
+
+  if (storage.mode === "hosted-read-only") {
+    throw new ContentWritePolicyError(
+      "Hosted Editorial Desk writes require Neon PostgreSQL DATABASE_URL.",
+      503,
+      "hosted_read_only"
+    );
+  }
+
+  if (storage.mode === "neon-postgresql") {
+    const expectedVersion =
+      options?.expectedVersion === undefined ? null : options.expectedVersion;
+    const gitSeedPayloadIfUnseeded =
+      expectedVersion === 0 ? await readSingleGitBaseline(collection, safe) : null;
+
+    try {
+      const result = await upsertStudioRecordTransactional({
+        collection,
+        itemId: safe,
+        publicationStatus,
+        payload: validated,
+        actorLogin,
+        expectedVersion,
+        summary: options?.summary,
+        gitSeedPayloadIfUnseeded,
+      });
+
+      return {
+        savedTo: "neon-postgresql",
+        collection,
+        itemId: safe,
+        version: result.version,
+        action: result.action,
+        revisionId: result.revisionId,
+      };
+    } catch (error) {
+      if (error instanceof StudioDbError) {
+        throw new ContentWritePolicyError(
+          error.message,
+          error.statusCode,
+          error.code,
+          error.currentVersion
+        );
+      }
+      throw new ContentWritePolicyError(
+        "Database unavailable while saving editorial record. Public pages remain safely served from Git baseline.",
+        503,
+        "db_unavailable"
+      );
+    }
+  }
+
+  // Local development fallback (no DATABASE_URL configured locally)
+  if (collection === "journal") {
+    const existing = await readGitJournalEntries();
+    const next = existing.filter((item) => item.id !== safe);
+    next.push(validated as JournalEntry);
+    next.sort((a, b) => b.date.localeCompare(a.date));
+    await writeAtomicFile(
+      path.join(CONTENT_ROOT, "journal", "entries.json"),
+      `${JSON.stringify(next, null, 2)}\n`
+    );
+    return {
+      savedTo: "local-repository",
+      collection,
+      itemId: safe,
+      version: (options?.expectedVersion ?? 0) + 1,
+      action: "update",
+    };
+  }
+
+  await writeAtomicFile(
+    path.join(CONTENT_ROOT, collection, `${safe}.json`),
+    `${JSON.stringify(validated, null, 2)}\n`
+  );
+  return {
+    savedTo: "local-repository",
+    collection,
+    itemId: safe,
+    version: (options?.expectedVersion ?? 0) + 1,
+    action: "update",
+  };
 }
 
-/**
- * Safely deletes a draft record from the configured non-main Git branch or local repository.
- * Published records must be switched to "draft" before deletion to prevent accidental removal.
- */
+export async function getContentRevisions(
+  collection: ContentCollection,
+  rawId: string
+): Promise<StudioRevisionRecord[]> {
+  const safe = sanitizeSlug(rawId);
+  if (!safe) {
+    throw new ContentWritePolicyError("Invalid content identifier.", 400, "invalid_id");
+  }
+  if (!process.env.DATABASE_URL?.trim()) {
+    return [];
+  }
+  try {
+    return await fetchStudioRevisions(collection, safe, 30);
+  } catch {
+    throw new ContentWritePolicyError(
+      "Unable to retrieve revision history while database is unavailable.",
+      503,
+      "db_unavailable"
+    );
+  }
+}
+
+export async function restoreContentRevision(
+  collection: ContentCollection,
+  rawId: string,
+  targetVersion: number,
+  expectedVersion: number,
+  actorLogin: string
+): Promise<ContentWriteResult & { restoredFromVersion: number }> {
+  const safe = sanitizeSlug(rawId);
+  if (!safe) {
+    throw new ContentWritePolicyError("Invalid content identifier.", 400, "invalid_id");
+  }
+  if (!Number.isInteger(targetVersion) || targetVersion < 1) {
+    throw new ContentWritePolicyError("Invalid target revision version.", 400, "invalid_version");
+  }
+  if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
+    throw new ContentWritePolicyError("Invalid expectedVersion.", 400, "invalid_version");
+  }
+
+  const storage = getStudioStorageStatus();
+  if (storage.mode !== "neon-postgresql") {
+    throw new ContentWritePolicyError(
+      "Revision restore requires Neon PostgreSQL DATABASE_URL.",
+      503,
+      "db_not_configured"
+    );
+  }
+
+  try {
+    const result = await restoreStudioRevisionTransactional({
+      collection,
+      itemId: safe,
+      targetVersion,
+      expectedVersion,
+      actorLogin,
+      validatePayload: (payload) => {
+        const parsed = parseCollectionItem(collection, payload);
+        return {
+          publicationStatus: parsed.publicationStatus,
+          validated: parsed.validated,
+        };
+      },
+    });
+
+    return {
+      savedTo: "neon-postgresql",
+      collection,
+      itemId: safe,
+      version: result.version,
+      action: "restore",
+      revisionId: result.revisionId,
+      restoredFromVersion: result.restoredFromVersion,
+    };
+  } catch (error) {
+    if (error instanceof StudioDbError) {
+      throw new ContentWritePolicyError(
+        error.message,
+        error.statusCode,
+        error.code,
+        error.currentVersion
+      );
+    }
+    throw new ContentWritePolicyError(
+      "Database unavailable while restoring revision.",
+      503,
+      "db_unavailable"
+    );
+  }
+}
+
 export async function deleteContentDraft(
   collection: ContentCollection,
   rawId: string,
-  actorLogin: string
+  actorLogin: string,
+  expectedVersion?: number
 ): Promise<ContentWriteResult> {
   const safe = sanitizeSlug(rawId);
   if (!safe) {
-    throw new ContentWritePolicyError("Invalid content identifier.", 400);
+    throw new ContentWritePolicyError("Invalid content identifier.", 400, "invalid_id");
   }
 
-  const collections = await getStudioCollections();
+  const storage = getStudioStorageStatus();
+  if (storage.mode === "hosted-read-only") {
+    throw new ContentWritePolicyError(
+      "Hosted Editorial Desk draft deletion requires Neon PostgreSQL DATABASE_URL.",
+      503,
+      "hosted_read_only"
+    );
+  }
 
-  if (collection === "journal") {
-    const target = collections.journal.find((entry) => entry.id === safe);
-    if (!target) {
-      throw new ContentWritePolicyError("Journal entry not found.", 404);
-    }
-    if (target.publicationStatus !== "draft") {
+  if (storage.mode === "neon-postgresql") {
+    if (!Number.isInteger(expectedVersion) || (expectedVersion ?? 0) < 1) {
       throw new ContentWritePolicyError(
-        "Only draft records can be deleted from the Editorial Desk. Switch visibility to 'draft' first.",
-        409
+        "Deleting a draft requires a valid expectedVersion for optimistic concurrency protection.",
+        400,
+        "missing_version"
       );
     }
 
-    const next = collections.journal.filter((entry) => entry.id !== safe);
-    const serialized = `${JSON.stringify(next, null, 2)}\n`;
-    const relPath = "content/journal/entries.json";
+    try {
+      const result = await deleteStudioDraftTransactional({
+        collection,
+        itemId: safe,
+        expectedVersion: expectedVersion!,
+        actorLogin,
+      });
 
-    const githubResult = await commitToGitHub(
-      relPath,
-      serialized,
-      `content(journal): delete draft ${safe} via Studio (${actorLogin})`
+      return {
+        savedTo: "neon-postgresql",
+        collection,
+        itemId: safe,
+        version: result.deletedVersion,
+        action: "delete_draft",
+        revisionId: result.revisionId,
+      };
+    } catch (error) {
+      if (error instanceof StudioDbError) {
+        throw new ContentWritePolicyError(
+          error.message,
+          error.statusCode,
+          error.code,
+          error.currentVersion
+        );
+      }
+      throw new ContentWritePolicyError(
+        "Database unavailable while deleting draft.",
+        503,
+        "db_unavailable"
+      );
+    }
+  }
+
+  // Local dev draft-only deletion
+  if (collection === "journal") {
+    const existing = await readGitJournalEntries();
+    const target = existing.find((e) => e.id === safe);
+    if (!target) {
+      throw new ContentWritePolicyError("Journal entry not found.", 404, "not_found");
+    }
+    if (target.publicationStatus !== "draft") {
+      throw new ContentWritePolicyError(
+        "Only draft records can be deleted. Switch visibility to 'draft' first.",
+        409,
+        "cannot_delete_published"
+      );
+    }
+    const next = existing.filter((e) => e.id !== safe);
+    await writeAtomicFile(
+      path.join(CONTENT_ROOT, "journal", "entries.json"),
+      `${JSON.stringify(next, null, 2)}\n`
     );
-    if (githubResult) return githubResult;
-
-    await writeAtomicFile(path.join(CONTENT_ROOT, "journal", "entries.json"), serialized);
-    return { savedTo: "local-repository", path: relPath };
+    return {
+      savedTo: "local-repository",
+      collection,
+      itemId: safe,
+      version: (expectedVersion ?? 0) + 1,
+      action: "delete_draft",
+    };
   }
 
-  const list = collections[collection];
-  const target = list.find((item) => item.slug === safe);
-  if (!target) {
-    throw new ContentWritePolicyError("Content record not found.", 404);
+  const filePath = path.join(CONTENT_ROOT, collection, `${safe}.json`);
+  const baseline = await readSingleGitBaseline(collection, safe);
+  if (!baseline) {
+    throw new ContentWritePolicyError("Content record not found.", 404, "not_found");
   }
-  if (target.publicationStatus !== "draft") {
+  if (baseline.publicationStatus !== "draft") {
     throw new ContentWritePolicyError(
-      "Only draft records can be deleted from the Editorial Desk. Switch visibility to 'draft' first.",
-      409
+      "Only draft records can be deleted. Switch visibility to 'draft' first.",
+      409,
+      "cannot_delete_published"
     );
   }
-
-  const relPath = `content/${collection}/${safe}.json`;
-  const githubResult = await deleteFromGitHub(
-    relPath,
-    `content(${collection}): delete draft ${safe} via Studio (${actorLogin})`
-  );
-  if (githubResult) return githubResult;
-
-  await fs.unlink(path.join(CONTENT_ROOT, collection, `${safe}.json`));
-  return { savedTo: "local-repository", path: relPath };
+  await fs.unlink(filePath);
+  return {
+    savedTo: "local-repository",
+    collection,
+    itemId: safe,
+    version: (expectedVersion ?? 0) + 1,
+    action: "delete_draft",
+  };
 }

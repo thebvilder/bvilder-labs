@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { getAuthConfigStatus, getOwnerSession } from "@/lib/auth";
+import { getOwnerSession } from "@/lib/auth";
 import {
   ContentWritePolicyError,
   deleteContentDraft,
@@ -19,18 +19,21 @@ const VALID_COLLECTIONS = new Set<ContentCollection>([
   "journal",
 ]);
 
-function revalidateCollectionPaths(collection: ContentCollection, slug?: string) {
-  revalidatePath("/");
-  revalidatePath("/projects");
-  revalidatePath("/research");
-  revalidatePath("/experiments");
-  revalidatePath("/journal");
+export function revalidateTargetedPaths(collection: ContentCollection, itemId?: string) {
   revalidatePath("/studio");
-  if (collection === "projects" && slug) {
-    revalidatePath(`/projects/${slug}`);
-  }
-  if (collection === "research" && slug) {
-    revalidatePath(`/research/${slug}`);
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
+
+  if (collection === "projects") {
+    revalidatePath("/projects");
+    if (itemId) revalidatePath(`/projects/${itemId}`);
+  } else if (collection === "research") {
+    revalidatePath("/research");
+    if (itemId) revalidatePath(`/research/${itemId}`);
+  } else if (collection === "experiments") {
+    revalidatePath("/experiments");
+  } else if (collection === "journal") {
+    revalidatePath("/journal");
   }
 }
 
@@ -40,24 +43,11 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  const [collections, config] = await Promise.all([
-    getStudioCollections(),
-    Promise.resolve(getAuthConfigStatus()),
-  ]);
+  const collections = await getStudioCollections();
 
   return NextResponse.json(
     {
       owner: session.login,
-      writeTarget: {
-        mode: config.githubWriteConfigured
-          ? "github-repository"
-          : config.isHostedRuntime
-            ? "hosted-read-only"
-            : "local-repository",
-        repo: config.githubWriteRepo,
-        branch: config.githubWriteBranch,
-        blockedProtectedBranch: config.blockedProtectedBranch,
-      },
       ...collections,
     },
     { headers: { "Cache-Control": "no-store" } }
@@ -83,9 +73,19 @@ export async function PUT(request: Request) {
     );
   }
 
-  let body: { collection?: unknown; item?: unknown };
+  let body: {
+    collection?: unknown;
+    item?: unknown;
+    expectedVersion?: unknown;
+    summary?: unknown;
+  };
   try {
-    body = (await request.json()) as { collection?: unknown; item?: unknown };
+    body = (await request.json()) as {
+      collection?: unknown;
+      item?: unknown;
+      expectedVersion?: unknown;
+      summary?: unknown;
+    };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
@@ -97,22 +97,40 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "Invalid content collection." }, { status: 400 });
   }
 
+  let expectedVersion: number | null = null;
+  if (body.expectedVersion !== undefined && body.expectedVersion !== null) {
+    if (
+      typeof body.expectedVersion !== "number" ||
+      !Number.isInteger(body.expectedVersion) ||
+      body.expectedVersion < 0
+    ) {
+      return NextResponse.json(
+        { error: "expectedVersion must be a non-negative integer or null." },
+        { status: 400 }
+      );
+    }
+    expectedVersion = body.expectedVersion;
+  }
+
+  const summary =
+    typeof body.summary === "string" ? body.summary.slice(0, 240) : undefined;
+
   const collection = body.collection as ContentCollection;
 
   try {
-    const writeResult = await saveContentItem(collection, body.item, session.login);
-    const slug =
-      typeof (body.item as { slug?: unknown })?.slug === "string"
-        ? (body.item as { slug: string }).slug
-        : undefined;
-    revalidateCollectionPaths(collection, slug);
+    const writeResult = await saveContentItem(collection, body.item, session.login, {
+      expectedVersion,
+      summary,
+    });
+    revalidateTargetedPaths(collection, writeResult.itemId);
 
     auditLog("studio.content_updated", {
       actor: session.login,
       collection,
+      itemId: writeResult.itemId,
+      action: writeResult.action,
+      version: writeResult.version,
       savedTo: writeResult.savedTo,
-      branch: writeResult.branch ?? "local",
-      path: writeResult.path,
     });
 
     return NextResponse.json({ ok: true, ...writeResult });
@@ -131,16 +149,20 @@ export async function PUT(request: Request) {
     }
 
     if (error instanceof ContentWritePolicyError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: error.code,
+          ...(error.currentVersion !== undefined
+            ? { currentVersion: error.currentVersion }
+            : {}),
+        },
+        { status: error.statusCode }
+      );
     }
 
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to save content in this runtime environment.",
-      },
+      { error: "Unable to save content in this runtime environment." },
       { status: 500 }
     );
   }
@@ -165,9 +187,13 @@ export async function DELETE(request: Request) {
     );
   }
 
-  let body: { collection?: unknown; id?: unknown };
+  let body: { collection?: unknown; id?: unknown; expectedVersion?: unknown };
   try {
-    body = (await request.json()) as { collection?: unknown; id?: unknown };
+    body = (await request.json()) as {
+      collection?: unknown;
+      id?: unknown;
+      expectedVersion?: unknown;
+    };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
@@ -183,33 +209,45 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Missing content identifier." }, { status: 400 });
   }
 
+  const expectedVersion =
+    typeof body.expectedVersion === "number" ? body.expectedVersion : undefined;
+
   const collection = body.collection as ContentCollection;
 
   try {
-    const deleteResult = await deleteContentDraft(collection, body.id, session.login);
-    revalidateCollectionPaths(collection, body.id);
+    const deleteResult = await deleteContentDraft(
+      collection,
+      body.id,
+      session.login,
+      expectedVersion
+    );
+    revalidateTargetedPaths(collection, deleteResult.itemId);
 
     auditLog("studio.content_deleted", {
       actor: session.login,
       collection,
+      itemId: deleteResult.itemId,
+      version: deleteResult.version,
       savedTo: deleteResult.savedTo,
-      branch: deleteResult.branch ?? "local",
-      path: deleteResult.path,
     });
 
     return NextResponse.json({ ok: true, ...deleteResult });
   } catch (error) {
     if (error instanceof ContentWritePolicyError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: error.code,
+          ...(error.currentVersion !== undefined
+            ? { currentVersion: error.currentVersion }
+            : {}),
+        },
+        { status: error.statusCode }
+      );
     }
 
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to delete draft in this runtime environment.",
-      },
+      { error: "Unable to delete draft in this runtime environment." },
       { status: 500 }
     );
   }

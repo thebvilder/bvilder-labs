@@ -12,6 +12,8 @@ import {
 } from "@/lib/content";
 import { SITE_CONFIG } from "@/lib/site";
 
+export const revalidate = 300;
+
 export default async function HomePage() {
   const [projects, research, experiments, journal] = await Promise.all([
     getAllProjects(),

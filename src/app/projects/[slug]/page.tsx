@@ -16,6 +16,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { getAllProjects, getProjectBySlug } from "@/lib/content";
 import { getSiteUrl, SITE_CONFIG } from "@/lib/site";
 
+export const revalidate = 300;
+
 export async function generateStaticParams() {
   const projects = await getAllProjects();
   return projects.map((project) => ({ slug: project.slug }));
