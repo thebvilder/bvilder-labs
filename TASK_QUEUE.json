@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-05T13:10:00Z",
+  "updatedAt": "2026-12-05T13:20:00Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -14,11 +14,11 @@
     {
       "id": "TASK-002",
       "priority": "P0",
-      "title": "Build bounded studio-sync runner and configure Antigravity Hourly Agent Sync automation",
+      "title": "Build and harden bounded studio-sync runner, wrapper, tests, and Antigravity Hourly Agent Sync policy",
       "owner": "antigravity",
       "branch": "feature/cinematic-experience",
       "status": "completed",
-      "evidence": "scripts/studio-sync.mjs + src/lib/studio-sync.ts + 5 unit tests in tests/studio-sync.test.ts + live dry-run + native scheduled automation 'BVILDER LABS Hourly Agent Sync' (CRON_TZ=Africa/Lagos 15 * * * *)."
+      "evidence": "Hardened scripts/run-studio-sync.sh + scripts/studio-sync.mjs + src/lib/studio-sync.ts + 9 positive/negative tests in tests/studio-sync.test.ts (58/58 Vitest passing) + live dry-run/pause/lock/env-scrub checks + least-privilege automation policy (zero raw git/node/write_file/MCP grants, paused awaiting ChatGPT review)."
     },
     {
       "id": "TASK-003",

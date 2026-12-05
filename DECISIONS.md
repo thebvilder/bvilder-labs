@@ -41,3 +41,18 @@ Records meaningful architectural and founder decisions so ChatGPT and Antigravit
 ## ADR-009 — Bounded Cross-Agent Sync (`TG-SYNC-001` & Hourly Automation)
 - **Date:** 2026-12-05 | **Status:** Handshake Complete; Automation Pending Founder Enablement
 - **Decision:** Completed `TG-SYNC-001` acknowledgement (`d3c04ad` on `thebvilder/treasury-guard` `infra/studio-coordination`), implemented `scripts/studio-sync.mjs` with strict schema/scope allowlist, atomic TTL lock, deduplication, bounded retries, and pause control (zero arbitrary command execution), and created native Antigravity scheduled automation `BVILDER LABS Hourly Agent Sync` (`CRON_TZ=Africa/Lagos 15 * * * *`) pending 1-click founder enablement.
+
+## ADR-010 — Hardened Unattended Sync Policy & Technical Enforcement Boundaries
+- **Date:** 2026-12-05 | **Status:** Implemented & Paused Pending Independent Review
+- **Decision:** Replaced broad automation grants (`git *`, generic `node`, `write_file`, and broad workspace grants) with a single reviewed POSIX wrapper (`scripts/run-studio-sync.sh`) plus read-only access to `PROJECT_STATE.json` and `TASK_QUEUE.json`, and zero MCP/plugin grants. Hardened `scripts/studio-sync.mjs` and `src/lib/studio-sync.ts` with:
+  - Strict CLI argument rejection (accepts at most one flag: `--apply` or `--dry-run`, exit `64` otherwise).
+  - Child environment secret scrubbing in `scripts/run-studio-sync.sh`.
+  - Explicit Git subcommand allowlist, forbidden flag/refspec blocking (zero `--force`/`-f`/`--force-with-lease`/`--delete`/`--mirror`/`--no-verify`/`+refs/...`), and fast-forward refspec push exclusively to `refs/heads/infra/studio-coordination:refs/heads/infra/studio-coordination`.
+  - Protected-branch denial (`main`, `master`, `prod`, `production`, `release/*`, `hotfix/*`), dirty-worktree refusal, pre-commit staged-file allowlist (`AGENT_ACK.json` only with automatic `git reset HEAD` on violation), and automatic original-branch restoration.
+  - Sensitive/self-modification path denial (`.env*`, `*.pem`, `*.key`, `.ssh`, `.aws`, `.wrangler`, runner source files, and automation configuration paths) and embedded shell-command blocking in remote task instructions.
+- **Technical Restrictions That Cannot Be Enforced by Automation Policy Alone:**
+  1. **Host Global Permission Inheritance:** Antigravity's automation runtime inherits global permissions/presets; narrowing the automation-specific policy cannot revoke broad global `Always Allow` rules if previously approved by the user.
+  2. **Local Git Credential Scope:** Pushing relies on the workstation's existing macOS Keychain GitHub credential, which has broader repository/branch scope than `infra/studio-coordination` (and GitHub Free does not enforce branch rulesets on private personal repositories).
+  3. **Same macOS UID Process Boundary:** Both Antigravity and `run-studio-sync.sh` run under the same OS user (`mac`), so OS UID separation does not isolate user-owned files; containment depends on zero broad file/shell grants, env scrubbing, and zero arbitrary shell execution (`shell: false`).
+  4. **Git File Mode Tracking:** Git tracks only `0644`/`0755` (not read-only `0555`), so self-modification protection relies on zero write/workspace/shell grants in the automation policy plus the mechanical staged-file allowlist.
+  5. **Network & State Directory Access:** Because `git fetch origin` requires outbound network and lock/ledger files are written to `~/.gemini/antigravity/studio-sync`, running the wrapper inside a zero-network sandbox fails with `EPERM`; scheduled unattended runs require host/network execution approval exclusively for `scripts/run-studio-sync.sh`.
