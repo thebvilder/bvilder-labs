@@ -4,7 +4,7 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "workers_dev": true,
+  "workers_dev": false,
   "observability": {
     "enabled": true
   },
@@ -18,5 +18,28 @@
   "vars": {
     "CLOUDFLARE_WORKERS": "1",
     "NEXT_PUBLIC_SITE_URL": "https://bvilderlabs.com"
+  },
+  "env": {
+    "evaluation": {
+      "name": "bvilder-labs-eval",
+      "main": "cloudflare/eval-worker.mjs",
+      "workers_dev": true,
+      "observability": {
+        "enabled": true
+      },
+      "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS",
+        "run_worker_first": true
+      },
+      "images": {
+        "binding": "IMAGES"
+      },
+      "vars": {
+        "CLOUDFLARE_WORKERS": "1",
+        "CLOUDFLARE_EVAL_PROTECTED": "1",
+        "NEXT_PUBLIC_SITE_URL": "https://bvilder-labs-eval.bvilder-labs.workers.dev"
+      }
+    }
   }
 }

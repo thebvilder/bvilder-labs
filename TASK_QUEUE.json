@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-05T11:20:00Z",
+  "updatedAt": "2026-12-05T11:55:00Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -9,7 +9,7 @@
       "owner": "antigravity",
       "branch": "feature/cinematic-experience",
       "status": "completed",
-      "evidence": "src/lib/db.ts throws ContactStorageUnavailableError on hosted runtimes without DATABASE_URL; POST /api/contact returns HTTP 503; verified by tests/api-routes.test.ts."
+      "evidence": "src/lib/db.ts throws ContactStorageUnavailableError on hosted runtimes without DATABASE_URL; POST /api/contact returns HTTP 503; verified in Vitest and live on Cloudflare edge (8ms CPU)."
     },
     {
       "id": "TASK-002",
@@ -27,44 +27,52 @@
       "owner": "antigravity",
       "branch": "infra/cloudflare-evaluation",
       "status": "completed",
-      "evidence": "CLOUDFLARE_EVALUATION.md: OpenNext 2,155.73 KiB gzip (<3 MiB), 29/29 static routes, 16/16 workerd HTTP 200, contact fail-closed 503, Lighthouse 96 Desktop / 94 Mobile, vinext@1.4.7 check 96% compatible."
+      "evidence": "CLOUDFLARE_EVALUATION.md: OpenNext 2,156.57 KiB gzip (<3 MiB), 29/29 static routes, Lighthouse 96 Desktop / 94 Mobile, vinext@1.4.7 check 96% compatible."
     },
     {
       "id": "TASK-004",
       "priority": "P0",
-      "title": "Authenticate Wrangler and run live *.workers.dev edge CPU test (10ms Free tier check)",
-      "owner": "founder",
+      "title": "Deploy protected eval Worker to Cloudflare Free and measure live edge CPU, security, and routes",
+      "owner": "antigravity",
       "branch": "infra/cloudflare-evaluation",
-      "status": "blocked_founder_auth",
-      "dependsOn": ["TASK-003"],
-      "evidence": "Requires founder npx wrangler login; zero cost and zero production DNS changes."
+      "status": "completed",
+      "evidence": "Deployed bvilder-labs-eval (Version 89b6297e) with fail-closed 401+noindex gate and exact eval NEXT_PUBLIC_SITE_URL. Verified 18/18 HTTP 200, env.IMAGES 171KB->69KB (7ms CPU), contact 503 (8ms CPU), warm API 5ms, cold/uncached SSR 17-458ms (median 189ms — exceeds 10ms Free guarantee)."
     },
     {
       "id": "TASK-005",
-      "priority": "P1",
-      "title": "Independent review of Cloudflare cutover spec, PR #1 CI badge, and Free vs Paid decision",
+      "priority": "P0",
+      "title": "Review live edge CPU telemetry and decide hosting tier (Workers Paid $5/mo + R2 vs vinext $0/mo vs Vercel Pro $20/mo)",
       "owner": "chatgpt",
       "branch": "infra/cloudflare-evaluation",
       "status": "ready_for_review",
-      "dependsOn": ["TASK-003"]
+      "dependsOn": ["TASK-004"]
     },
     {
       "id": "TASK-006",
       "priority": "P1",
-      "title": "Configure bvilderlabs.com DNSSEC, SSL Full Strict, www->apex 301 redirect, Production Neon branch, and Production GitHub OAuth App",
-      "owner": "founder",
-      "branch": "main",
+      "title": "Configure R2 incremental cache + verify durable Neon editorial persistence and revalidatePath() on Cloudflare evaluation/production",
+      "owner": "antigravity",
+      "branch": "infra/cloudflare-evaluation",
       "status": "awaiting_approval",
-      "dependsOn": ["TASK-004", "TASK-005"]
+      "dependsOn": ["TASK-005"]
     },
     {
       "id": "TASK-007",
       "priority": "P1",
-      "title": "Merge PR #1 into main, connect bvilderlabs.com custom domain, and run post-cutover verification",
+      "title": "Configure bvilderlabs.com DNSSEC, SSL Full Strict, www->apex 301 redirect (email DNS deferred), Production Neon branch, and Production GitHub OAuth App",
+      "owner": "founder",
+      "branch": "main",
+      "status": "awaiting_approval",
+      "dependsOn": ["TASK-005"]
+    },
+    {
+      "id": "TASK-008",
+      "priority": "P1",
+      "title": "Verify PR #1 GitHub Actions, merge PR #1 into main, connect bvilderlabs.com custom domain, and run post-cutover verification",
       "owner": "antigravity",
       "branch": "main",
       "status": "awaiting_approval",
-      "dependsOn": ["TASK-006"]
+      "dependsOn": ["TASK-006", "TASK-007"]
     }
   ]
 }

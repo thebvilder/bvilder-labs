@@ -28,3 +28,8 @@ Records meaningful architectural and founder decisions so ChatGPT and Antigravit
 - **Date:** 2026-12-05 | **Status:** Implemented
 - **Context:** ChatGPT currently has repository read access without confirmed write permissions; Antigravity executes repository, CLI, and verification workflows.
 - **Decision:** Maintain machine-readable `PROJECT_STATE.json`, `TASK_QUEUE.json`, `DECISIONS.md`, and concise `AGENTS.md` in GitHub (validated by automated tests with secret-leak checks) instead of broad tokens or exposing local terminals/secrets. Any future automated ChatGPT-to-GitHub write bridge must be scoped strictly to PR/issue creation on coordination files with explicit founder authorization.
+
+## ADR-007 — Fail-Closed Cloudflare Evaluation Gate & Deferred Email DNS
+- **Date:** 2026-12-05 | **Status:** Implemented (`bvilder-labs-eval`, `89b6297e`)
+- **Context:** Independent review flagged that `wrangler.jsonc` must override `NEXT_PUBLIC_SITE_URL` for evaluation origins, enforce private staging protection before exposure, and avoid premature restrictive email DNS records (`SPF -all` / `DMARC p=reject`).
+- **Decision:** Added an isolated `env.evaluation` target (`bvilder-labs-eval`) backed by `cloudflare/eval-worker.mjs` with `run_worker_first: true` (`HTTP 503` if `EVAL_ACCESS_TOKEN` missing, `HTTP 401` + `X-Robots-Tag: noindex, nofollow` on unauthenticated routes/assets), exact `https://bvilder-labs-eval.bvilder-labs.workers.dev` origin override, and deferred all email DNS records until email architecture is finalized.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-05T11:20:00Z",
+  "updatedAt": "2026-12-05T11:55:00Z",
   "studio": "BVILDER LABS",
   "repository": "thebvilder/bvilder-labs",
   "visibility": "private",
@@ -18,16 +18,19 @@
       "prUrl": "https://github.com/thebvilder/bvilder-labs/pull/1",
       "releaseCandidate": "v1.2.0-rc1-neon-studio",
       "deploymentUrl": "https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app",
-      "latestVerifiedDeployment": "https://bvilder-labs-5uf6lxz1q-bvilder-labs.vercel.app",
+      "latestVerifiedDeployment": "https://bvilder-labs-9wr028caj-bvilder-labs.vercel.app",
       "protection": "vercel-sso-302-noindex",
       "status": "staging-verified-ready"
     },
     "cloudflareEvaluation": {
       "name": "infra/cloudflare-evaluation",
       "baseBranch": "feature/cinematic-experience",
-      "adapterEvaluated": "@opennextjs/cloudflare@1.20.20 (primary) & vinext@1.4.7 (96% compatible Plan B)",
-      "wranglerAuthenticated": false,
-      "status": "ready-for-wrangler-login-and-edge-test"
+      "adapterEvaluated": "@opennextjs/cloudflare@1.20.20 (live edge verified) & vinext@1.4.7 (96% compatible Plan B)",
+      "wranglerAuthenticated": true,
+      "evaluationUrl": "https://bvilder-labs-eval.bvilder-labs.workers.dev",
+      "workerVersionId": "89b6297e-7a81-42b0-9b7b-5284a002baf3",
+      "protection": "fail-closed-eval-worker-401-and-noindex-on-all-routes-and-assets",
+      "status": "edge-cpu-measured-awaiting-tier-and-cache-decision"
     }
   },
   "domain": {
@@ -36,6 +39,7 @@
     "nameservers": ["nena.ns.cloudflare.com", "rodney.ns.cloudflare.com"],
     "dnssecEnabled": false,
     "dnsRecordsConfigured": false,
+    "emailDnsDeferred": true,
     "connectedToProduction": false
   },
   "database": {
@@ -58,17 +62,25 @@
       "desktop": "100/100/100/100 (LCP 0.3s, TBT 30ms, CLS 0)",
       "mobile": "94/100/100/100 (LCP 1.0s, TBT 280ms, CLS 0)"
     },
-    "cloudflareLocalWorkerd": {
+    "cloudflareLiveEdgeEvaluation": {
       "adapter": "@opennextjs/cloudflare@1.20.20 + wrangler@4.171.0",
       "vinextCompatibilityCheck": "96% compatible (21 supported, 2 partial, 0 issues)",
-      "compressedWorkerKiB": 2155.73,
+      "compressedWorkerKiB": 2156.57,
       "freeTierLimitKiB": 3072,
+      "workerStartupMs": 210,
       "staticRoutesPrerendered": 29,
-      "routesVerifiedHttp200": 16,
-      "contactFailClosedWithoutDb": "HTTP 503 verified in workerd",
-      "warmLocalWallMsRange": "31ms-193ms (local macOS workerd; requires live edge cpuTime verification)",
-      "lighthouseDesktop": "96/100/100/100 (LCP 0.7s, TBT 140ms, CLS 0)",
-      "lighthouseMobile": "94/100/100/100 (LCP 1.1s, TBT 290ms, CLS 0)"
+      "routesVerifiedHttp200": 18,
+      "unauthenticatedProtection": "HTTP 401 + X-Robots-Tag: noindex, nofollow on /, /favicon.ico, /api/health",
+      "sitemapOriginVerified": "https://bvilder-labs-eval.bvilder-labs.workers.dev",
+      "imagesBindingVerified": "171 KB JPEG -> 69 KB via env.IMAGES (7ms CPU)",
+      "contactFailClosedWithoutDb": "HTTP 503 verified on live edge (8ms CPU)",
+      "studioAuthAndCsrf": "401 unauth (5ms warm / 43-152ms cold), 403 cross-origin CSRF",
+      "tailCapturedInvocations": 19,
+      "tailOutcomes": "19/19 ok, 0 exceptions, 0 Error 1102 during single-user test",
+      "edgeCpuWarmApiMs": "5-8ms",
+      "edgeCpuColdAndUncachedSsrMs": "17-458ms (median 189ms; 15/17 first-hit routes exceeded 10ms Free guarantee without R2 incremental cache)",
+      "localWorkerdLighthouseDesktop": "96/100/100/100 (LCP 0.7s, TBT 140ms, CLS 0)",
+      "localWorkerdLighthouseMobile": "94/100/100/100 (LCP 1.1s, TBT 290ms, CLS 0)"
     },
     "livePreviewAuditTrail": [
       "studio.content_updated v1 create (dpl_3NUgXfgY7MpmRRPMJhEEjgoeYUw1)",
@@ -80,25 +92,25 @@
   },
   "knownRisks": [
     {
-      "id": "RISK-CF-CPU-10MS",
+      "id": "RISK-CF-CPU-10MS-EXCEEDED",
       "severity": "high",
-      "summary": "Cloudflare Workers Free enforces a 10ms per-invocation CPU ceiling (Error 1102). Static/SSG routes serve cleanly, but dynamic /studio and SSR cache misses must be empirically measured on live Cloudflare edge (*.workers.dev) before connecting bvilderlabs.com."
+      "summary": "Measured live on Cloudflare edge: 15/17 uncached/cold OpenNext invocations consumed 17-458ms CPU (exceeding Free plan's guaranteed 10ms CPU ceiling; single-user calls succeeded via burst allowance only). Production requires either Cloudflare Workers Paid ($5/mo, 30,000ms CPU) + R2 incremental cache ($0/mo), or a vinext Free-tier experiment."
     },
     {
-      "id": "RISK-PHYSICAL-DEVICES",
+      "id": "RISK-CF-ISR-AND-DB-NOT-YET-EXERCISED",
       "severity": "medium",
-      "summary": "Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) rendering has not yet been tested on real hardware."
+      "summary": "R2 incremental cache + revalidatePath() invalidation and isolated Neon editorial persistence have not yet been tested on Cloudflare Workers because staging/production DB and OAuth secrets were kept strictly isolated."
     },
     {
-      "id": "RISK-REMOTE-CI-CLI",
-      "severity": "low",
-      "summary": "Local gh CLI is not installed so private PR #1 GitHub Actions check runs require visual confirmation in GitHub UI."
+      "id": "RISK-PHYSICAL-DEVICES-AND-GHA",
+      "severity": "medium",
+      "summary": "Full GitHub Actions workflow check on PR #1 and physical iOS/Android hardware sign-off remain pending."
     }
   ],
   "requiredFounderIntervention": [
-    "Authenticate Cloudflare CLI (npx wrangler login) to deploy protected zero-cost *.workers.dev edge CPU evaluation build.",
-    "Visually confirm green GitHub Actions CI checks on PR #1 and physical mobile device sign-off.",
-    "Approve final Production cutover gate: Cloudflare Workers Free vs Paid ($5/mo) vs Vercel Pro ($20/seat/mo), DNS/DNSSEC activation on bvilderlabs.com, Production Neon branch + OAuth App, and PR #1 merge."
+    "Review live Cloudflare edge CPU findings with ChatGPT and choose production hosting tier: Option A Cloudflare Workers Paid ($5/mo) + R2 Free incremental cache (recommended), Option B prototype vinext ($0/mo) on isolated branch, or Option C Vercel Pro ($20/seat/mo).",
+    "Authorize creating an isolated Cloudflare R2 bucket (Free tier) + isolated Neon branch/OAuth credentials if full editorial persistence & revalidatePath() verification on Cloudflare is desired prior to Production cutover.",
+    "Approve final Production cutover gate: PR #1 GitHub Actions verification & merge, bvilderlabs.com DNS/DNSSEC/301 redirect setup, Production Neon branch + bvilder_app_runtime, and Production GitHub OAuth App."
   ],
-  "nextExecutableAction": "Complete OpenNext vs vinext evaluation and workerd CPU/memory profiling on infra/cloudflare-evaluation, push both branches, and await founder Wrangler authentication for live *.workers.dev edge test."
+  "nextExecutableAction": "Await founder + ChatGPT tier decision (Workers Paid $5/mo + R2 cache vs vinext $0/mo experiment vs Vercel Pro $20/seat/mo) before modifying cache bindings, provisioning production credentials, or connecting bvilderlabs.com."
 }
