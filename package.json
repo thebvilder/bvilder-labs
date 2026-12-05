@@ -14,6 +14,7 @@
     "validate:content": "tsx scripts/validate-content.ts",
     "db:migrate": "node scripts/migrate-db.mjs",
     "db:setup-role": "node scripts/setup-runtime-role.mjs",
+    "studio:sync": "node scripts/studio-sync.mjs",
     "check:bundles": "node scripts/check-bundle-budget.mjs",
     "check": "npm run typecheck && npm run validate:content && npm run lint && npm test"
   },
