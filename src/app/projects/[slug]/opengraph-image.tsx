@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { getProjectBySlug } from "@/lib/content";
+import { getAllProjects, getProjectBySlug } from "@/lib/content";
 
 export const alt = "BVILDER LABS Project Case Study";
 export const size = {
@@ -7,6 +7,11 @@ export const size = {
   height: 630,
 };
 export const contentType = "image/png";
+
+export async function generateStaticParams() {
+  const projects = await getAllProjects();
+  return projects.map((project) => ({ slug: project.slug }));
+}
 
 export default async function ProjectOpenGraphImage({
   params,

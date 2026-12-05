@@ -29,15 +29,25 @@ export interface StudioStorageStatus {
   isHostedRuntime: boolean;
 }
 
+export function isHostedDeploymentRuntime(): boolean {
+  const isCloudflareWorkers =
+    Boolean(process.env.CLOUDFLARE_WORKERS) ||
+    Boolean(process.env.CF_PAGES) ||
+    (typeof navigator !== "undefined" &&
+      navigator.userAgent === "Cloudflare-Workers");
+
+  return Boolean(process.env.VERCEL) || isCloudflareWorkers;
+}
+
 /**
  * Resolves durable Editorial Desk storage status.
- * Hosted deployments persist exclusively to Neon PostgreSQL (`studio_content` +
- * `studio_content_revisions`) with immutable Git JSON fallback—eliminating all
- * hosted GitHub source-code write tokens (`GITHUB_CONTENT_TOKEN`).
+ * Hosted deployments (Vercel & Cloudflare Workers) persist exclusively to
+ * Neon PostgreSQL (`studio_content` + `studio_content_revisions`) with immutable
+ * bundled Git JSON fallback—eliminating all hosted GitHub source-code write tokens.
  */
 export function getStudioStorageStatus(): StudioStorageStatus {
   const neonConfigured = Boolean(process.env.DATABASE_URL?.trim());
-  const isHostedRuntime = Boolean(process.env.VERCEL);
+  const isHostedRuntime = isHostedDeploymentRuntime();
 
   if (neonConfigured) {
     return {

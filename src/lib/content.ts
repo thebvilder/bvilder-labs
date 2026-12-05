@@ -1,6 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
-import { getStudioStorageStatus } from "./auth";
+import { getStudioStorageStatus, isHostedDeploymentRuntime } from "./auth";
 import {
   experimentSchema,
   journalEntrySchema,
@@ -11,6 +11,7 @@ import {
   type Project,
   type ResearchArticle,
 } from "./content-schema";
+import { BUNDLED_GIT_BASELINE } from "./git-baseline";
 import { auditLog, sanitizeSlug } from "./security";
 import {
   deleteStudioDraftTransactional,
@@ -74,18 +75,26 @@ export class ContentWritePolicyError extends Error {
 }
 
 async function readGitJsonFiles<T>(
-  dirName: string,
+  dirName: "projects" | "research" | "experiments",
   parser: { parse: (input: unknown) => T }
 ): Promise<T[]> {
+  if (isHostedDeploymentRuntime()) {
+    return BUNDLED_GIT_BASELINE[dirName].map((raw) => parser.parse(raw));
+  }
+
   const fullDir = path.join(CONTENT_ROOT, dirName);
   let entries: string[];
   try {
     entries = await fs.readdir(fullDir);
   } catch {
-    return [];
+    return BUNDLED_GIT_BASELINE[dirName].map((raw) => parser.parse(raw));
   }
 
   const jsonFiles = entries.filter((file) => file.endsWith(".json")).sort();
+  if (jsonFiles.length === 0) {
+    return BUNDLED_GIT_BASELINE[dirName].map((raw) => parser.parse(raw));
+  }
+
   const items: T[] = [];
 
   for (const file of jsonFiles) {
@@ -98,12 +107,16 @@ async function readGitJsonFiles<T>(
 }
 
 async function readGitJournalEntries(): Promise<JournalEntry[]> {
+  if (isHostedDeploymentRuntime()) {
+    return BUNDLED_GIT_BASELINE.journal.map((item) => journalEntrySchema.parse(item));
+  }
+
   const filePath = path.join(CONTENT_ROOT, "journal", "entries.json");
   let raw: string;
   try {
     raw = await fs.readFile(filePath, "utf8");
   } catch {
-    return [];
+    return BUNDLED_GIT_BASELINE.journal.map((item) => journalEntrySchema.parse(item));
   }
 
   const parsed = JSON.parse(raw);
@@ -401,6 +414,20 @@ async function readSingleGitBaseline(
     return match
       ? { publicationStatus: match.publicationStatus, payload: match }
       : null;
+  }
+
+  if (isHostedDeploymentRuntime()) {
+    const rawItems = BUNDLED_GIT_BASELINE[collection];
+    for (const raw of rawItems) {
+      const parsed = parseCollectionItem(collection, raw);
+      if (parsed.itemId === itemId) {
+        return {
+          publicationStatus: parsed.publicationStatus,
+          payload: parsed.validated,
+        };
+      }
+    }
+    return null;
   }
 
   const filePath = path.join(CONTENT_ROOT, collection, `${itemId}.json`);

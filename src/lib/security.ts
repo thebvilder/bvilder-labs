@@ -114,9 +114,15 @@ export function verifySameOrigin(request: Request): boolean {
 }
 
 export function getClientKey(request: Request): string {
+  const cfConnectingIp = request.headers.get("cf-connecting-ip");
   const forwarded = request.headers.get("x-forwarded-for");
   const realIp = request.headers.get("x-real-ip");
-  const raw = (forwarded?.split(",")[0] || realIp || "local-client").trim();
+  const raw = (
+    cfConnectingIp ||
+    forwarded?.split(",")[0] ||
+    realIp ||
+    "local-client"
+  ).trim();
   return hashIdentifier(raw);
 }
 
