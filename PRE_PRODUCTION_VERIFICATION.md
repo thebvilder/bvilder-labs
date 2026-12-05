@@ -1,8 +1,8 @@
 # Pre-Production Performance & Verification Report — BVILDER LABS
 
 **Branch:** `feature/cinematic-experience` (isolated from baseline `main` `v1.0.0-baseline`)  
-**Release Candidate Tag:** `v1.1.0-rc3-cinematic` (supersedes `v1.1.0-rc2-cinematic`)  
-**Verification Date:** December 4, 2026
+**Release Candidate:** `v1.2.0-rc1-neon-studio` + Editorial Desk Structured Forms & Least-Privilege `bvilder_app_runtime` (`98ad5e5`)  
+**Verification Date:** December 5, 2026
 
 ## 1. Before-and-After Benchmark Comparison (Comparable Controlled Runs)
 
@@ -67,19 +67,32 @@ Using Next.js `<Link>` client-side navigations (`/` → `/projects` → `/projec
 - **Cycles 1 → 5:** `tgCanvas: 0`, `homeCanvas: 1`, `domNodes: 683` (**identical every cycle**), `jsEventListeners: 363` (**identical every cycle**), `consoleErrors: 0`, `consoleWarnings: 0`.
 - **Retained JS Heap (`JSHeapUsedSize`):** `5.52` → `5.96` → `6.13` → `6.29` → `6.35` → `6.41 MB` (asymptotic delta `+0.44 → +0.17 → +0.16 → +0.06 → +0.06 MB` from Next.js router cache warming — **zero WebGL, DOM, or listener leaks**).
 
-## 4. Regression & Security Verification
+## 4. Regression, Editorial Desk UX, Least-Privilege DB & Security Verification
 
-- **`npm run check`:** `tsc --noEmit` (`0` errors), `validate:content` (passed: 3 projects, 3 research, 3 experiments, 5 journal entries), `eslint` (`0` errors, `0` warnings), Vitest **`35 / 35` passed** across 5 suites (`security`, `content`, `cinematic`, `api-routes`, `oauth-and-db`).
-- **`npm run check:bundles`:** Passed (`0` Zod client leaks, `0` budget violations; lazy WebGL chunk `<= 580 KB`).
-- **`npm audit --omit=dev`:** `0` production vulnerabilities.
-- **Authenticated Live Vercel Preview Verification (`vercel curl` + live browser, Deployment Protection intact):**
-  - Verified `HTTP/2 200`, full CSP, HSTS, COOP/CORP, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex`, and `/api/health` (`persistenceMode: "neon-postgresql"`) on `https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app`.
-  - **Live Interactive Owner GitHub OAuth Verified:** Confirmed `studio.auth_success` for `@thebvilder` (`2026-12-04T21:32:16Z`, `dpl_9tjsq3GDdrDwWJah7PUkgHYQPoYo`) with full Editorial Desk access; verified `POST /api/auth/logout` same-origin enforcement (`403` cross-origin, `200` clearing `bvilder_studio_session` with `Max-Age=0; Secure; HttpOnly; SameSite=lax`) and immediate `401` on subsequent `/api/studio/content` requests.
-  - **Permanent Neon-Backed `/studio` Architecture (Zero GitHub Write Tokens):** Eliminated `GITHUB_CONTENT_TOKEN` completely so hosted editorial writes can never mutate production source code. Implemented versioned idempotent migrations (`db/migrations/001_contact_inquiries.sql`, `002_studio_content_and_revisions.sql`, `scripts/migrate-db.mjs`), least-privilege runtime DB role template (`db/roles.sql`), atomic CTE optimistic-concurrency saves/restores/draft-deletions (`src/lib/studio-db.ts`), revision diff & restore UI (`src/app/api/studio/revisions/route.ts`), ISR (`revalidate = 300`) with targeted `revalidatePath()` invalidation, and automatic Git baseline fallback during Neon outages.
-  - **Preview Env Var Hygiene:** Removed unused mistyped key `Ov23liSyLe0VEIFoiIVQ`; all active Preview variables verified scoped strictly to Preview while Production (`main`) remains completely untouched (`content-repository-only`, `Fail-Closed Mode Active`).
+- **`npm run check`:** `tsc --noEmit` (`0` errors), `validate:content` (passed: 3 projects, 3 research, 3 experiments, 5 journal entries), `eslint` (`0` errors, `0` warnings), Vitest **`44 / 44` passed** across 6 suites (`security`, `content`, `cinematic`, `api-routes`, `oauth-and-db`, `studio-editor`).
+- **`npm run check:bundles`:** Passed (`status: "ok"`, `19` chunks, `0` Zod client leaks, `0` budget violations; lazy WebGL chunk unchanged at `553 KB`, `/studio` structured editor chunk `27.7 KB`).
+- **`npm audit --omit=dev --audit-level=high`:** `0` production vulnerabilities.
+- **Editorial Desk Structured Forms & Mobile/Desktop E2E Verification (`4416cbf`):**
+  - Replaced raw JSON default with structured, accessible forms across Projects, Research, Experiments, and Journal while retaining an optional two-way **Advanced JSON** editor.
+  - Verified on Desktop (`1440×900`) and Mobile (`390×844`) in headless Chrome: clicking **New Experiment** scrolls automatically (`1,119px` on mobile), focuses `#studio-field-title`, displays the draft-initialized confirmation banner + sidebar card, live-generates editable slugs/IDs, enforces inline validation and unsaved-change guards (browser unload, internal links, tab switches, sign-out), and passes create → edit → delete with `0` console/page errors and `0` horizontal overflow.
+- **Live Neon Persistence, Cross-Deployment Audit Trail & Least-Privilege `bvilder_app_runtime` Verification (`98ad5e5`, `bvilder-labs-5uf6lxz1q-bvilder-labs.vercel.app`):**
+  - **Idempotent Migrations & Synthetic Cleanup:** Applied `001` & `002` to isolated `bvilder-labs-studio` PostgreSQL (zero unrelated/Treasury Guard tables), seeded 14 Git baseline records idempotently, and deleted synthetic contact records `INQ-MX96AM9R` & `INQ-MX96AR5T`.
+  - **Live Interactive Owner GitHub OAuth & Logout Verified:** Confirmed `studio.auth_success` for `@thebvilder`, strict allowlist enforcement, same-origin CSRF (`403` cross-origin), and immediate session invalidation (`401` post-logout).
+  - **Live Cross-Deployment Editorial Persistence, Restore & Draft Deletion Verified:**
+    - `2026-12-05T08:36:55.906Z` (`dpl_3NUgXfgY7MpmRRPMJhEEjgoeYUw1`) — `studio.content_updated` · `create` (`v1`) · `studio-persistudio-persistence-teststence-test` → `neon-postgresql`
+    - `2026-12-05T08:42:42.820Z` (`dpl_3NUgXfgY7MpmRRPMJhEEjgoeYUw1`) — `studio.content_updated` · `update` (`v2`) → `neon-postgresql`
+    - Fresh Preview redeploy (`dpl_G7fJ8SXaP7NVX3BTcGYCaNCVqCvD`) confirmed unpublished draft excluded (`0` hits on `/`, `/experiments`, `/projects`, `/research`, `/journal`, `/sitemap.xml`, unauthenticated `/studio`) while persisting intact at `v2` inside authenticated `/studio`.
+    - `2026-12-05T08:53:27.204Z` (`dpl_G7fJ8SXaP7NVX3BTcGYCaNCVqCvD`) — `studio.content_restored` (`restoredFromVersion: 1` → `newVersion: 3`)
+    - `2026-12-05T08:53:39.354Z` (`dpl_G7fJ8SXaP7NVX3BTcGYCaNCVqCvD`) — `studio.content_deleted` (`version: 4`, immutable audit history preserved; DB holds exact 14 active content records and 18 revision records).
+  - **Least-Privilege Runtime Role (`bvilder_app_runtime` via `scripts/setup-runtime-role.mjs`) Activated & Verified Live:**
+    - Verified `42501 permission denied` on `SELECT contact_inquiries`, `UPDATE/DELETE studio_content_revisions`, and `CREATE TABLE` DDL; verified `INSERT`-only on `contact_inquiries` and read/write on `studio_content`.
+    - Redeployed Preview (`https://bvilder-labs-5uf6lxz1q-bvilder-labs.vercel.app`) on `bvilder_app_runtime`: all 15 public routes returned `HTTP 200` with zero `content.db_fallback` errors; live `POST /api/contact` returned `HTTP 201` (`INQ-MXA6NTTJ`, `persisted: true`, `mode: "neon-postgresql"`); public Vercel SSO (`302`), full security headers, unauthenticated `401`, and cross-origin CSRF `403` verified live.
+  - **Preview Env Hygiene & Untouched Production:** Exactly 6 Preview-only env vars (`DATABASE_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `STUDIO_SESSION_SECRET`, `OWNER_GITHUB_LOGIN`, `NEXT_PUBLIC_SITE_URL`), zero `GITHUB_CONTENT_TOKEN`. Production (`https://bvilder-labs.vercel.app`) remains completely untouched (`content-repository-only`).
 
-## 5. Remaining Honest Limitations
+## 5. Remaining Pre-Cutover Items (Founder Gate)
 
-- Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) testing have **not** yet been run on physical hardware—only macOS Intel Iris Plus 645 Metal Chrome and 2×/4×-throttled mobile emulation have been measured.
-- Applying `002_studio_content_and_revisions.sql` + idempotent Git seeding (`npm run db:migrate -- --cleanup-synthetic-inquiries`) against the live `bvilder-labs-studio` Preview database requires the founder's terminal (because `DATABASE_URL` is stored as a Hidden Secret in Vercel), followed by the live interactive `/studio` draft create → edit → redeploy → retrieve → restore → delete walkthrough.
-- Production Neon DB, Production GitHub OAuth App (`BVILDER LABS Studio (Production)`), commercial hosting tier choice, and `bvilderlabs.com` purchase await explicit founder approval before merging PR #1.
+- **Physical Device Sign-Off:** Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) checks remain to be visually confirmed on real hardware (only macOS Intel Iris Plus 645 Metal Chrome and 2×/4×-throttled mobile emulation have been benchmarked).
+- **Remote PR #1 CI Check Confirmation:** Local parity checks (`npm run check`, `npm run build`, `npm run check:bundles`, `npm audit --omit=dev --audit-level=high`) all passed; confirm the green GitHub Actions workflow badge directly on private PR #1 (`https://github.com/thebvilder/bvilder-labs/pull/1`) because `gh` CLI is not installed locally.
+- **Optional Verification Inquiry Cleanup:** Live `bvilder_app_runtime` `INSERT`-only probe created synthetic contact record `INQ-MXA6NTTJ` in Preview `contact_inquiries` (removable via owner SQL `DELETE FROM contact_inquiries WHERE reference_id = 'INQ-MXA6NTTJ';` — `bvilder_app_runtime` intentionally lacks `DELETE` permission on `contact_inquiries`).
+- **Optional 15-Second Live Authenticated Write Check on `bvilder_app_runtime`:** Because `STUDIO_SESSION_SECRET` is a hidden Vercel Secret, interactive owner writes after activating `bvilder_app_runtime` can only be executed from `@thebvilder`'s authenticated browser session.
+- **Production Cutover Approvals:** Commercial hosting tier choice (`Vercel Pro \$20/seat/mo` vs `Cloudflare Pages/Workers \$0/mo`), `bvilderlabs.com` purchase, Production Neon branch (`db:migrate` + `db:setup-role`), Production GitHub OAuth App, and PR #1 merge into `main` await explicit founder authorization.
