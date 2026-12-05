@@ -2,20 +2,44 @@
 -- Apply once as the database owner/migration role to separate runtime application access
 -- from DDL migration privileges and enforce append-only guarantees on revision logs.
 --
--- Replace '<STRONG_RANDOM_PASSWORD>' before running manually in Neon SQL Editor.
+-- Recommended automated execution (generates random password, verifies denied privileges,
+-- and optionally updates Vercel Preview DATABASE_URL via stdin without printing secrets):
+--   OWNER_DATABASE_URL="..." npm run db:setup-role -- --update-vercel-preview
+--
+-- If applying manually in Neon SQL Editor, replace '<STRONG_RANDOM_PASSWORD>' first.
 
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bvilder_app_runtime') THEN
-    CREATE ROLE bvilder_app_runtime LOGIN PASSWORD '<STRONG_RANDOM_PASSWORD>';
+    CREATE ROLE bvilder_app_runtime
+      WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+      PASSWORD '<STRONG_RANDOM_PASSWORD>';
+  ELSE
+    ALTER ROLE bvilder_app_runtime
+      WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+      PASSWORD '<STRONG_RANDOM_PASSWORD>';
   END IF;
 END
 $$;
 
+-- Strip any broad default or Neon UI-inherited privileges first
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'neon_superuser') THEN
+    EXECUTE 'REVOKE neon_superuser FROM bvilder_app_runtime';
+  END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+  NULL;
+END
+$$;
+
 REVOKE ALL ON SCHEMA public FROM bvilder_app_runtime;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM bvilder_app_runtime;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM bvilder_app_runtime;
+
 GRANT USAGE ON SCHEMA public TO bvilder_app_runtime;
 
--- 1. Contact inquiries: insert-only from public contact API (plus sequence usage)
+-- 1. Contact inquiries: insert-only from public contact API (NO SELECT, UPDATE, or DELETE)
 GRANT INSERT ON TABLE contact_inquiries TO bvilder_app_runtime;
 GRANT USAGE, SELECT ON SEQUENCE contact_inquiries_id_seq TO bvilder_app_runtime;
 
