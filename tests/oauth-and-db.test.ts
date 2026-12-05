@@ -858,7 +858,7 @@ describe("GitHub OAuth, Owner-Only Admin & Neon Studio Persistence", () => {
     delete process.env.DATABASE_URL;
     const logOnly = await persistContactInquiry(sample, "hash-a");
     expect(logOnly.persisted).toBe(false);
-    expect(logOnly.mode).toBe("validated-log-only");
+    expect(logOnly.mode).toBe("local-dev-log-only");
     expect(mockContactCalls).toHaveLength(0);
 
     process.env.DATABASE_URL = "postgresql://user:pass@ep-test.neon.tech/neondb?sslmode=require";

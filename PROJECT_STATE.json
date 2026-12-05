@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-05T11:20:00Z",
+  "studio": "BVILDER LABS",
+  "repository": "thebvilder/bvilder-labs",
+  "visibility": "private",
+  "branches": {
+    "production": {
+      "name": "main",
+      "commit": "d366c52",
+      "tag": "v1.0.0-baseline",
+      "deploymentUrl": "https://bvilder-labs.vercel.app",
+      "status": "untouched-baseline"
+    },
+    "staging": {
+      "name": "feature/cinematic-experience",
+      "prNumber": 1,
+      "prUrl": "https://github.com/thebvilder/bvilder-labs/pull/1",
+      "releaseCandidate": "v1.2.0-rc1-neon-studio",
+      "deploymentUrl": "https://bvilder-labs-git-feature-cinematic-experience-bvilder-labs.vercel.app",
+      "latestVerifiedDeployment": "https://bvilder-labs-5uf6lxz1q-bvilder-labs.vercel.app",
+      "protection": "vercel-sso-302-noindex",
+      "status": "staging-verified-ready"
+    },
+    "cloudflareEvaluation": {
+      "name": "infra/cloudflare-evaluation",
+      "baseBranch": "feature/cinematic-experience",
+      "status": "active-evaluation"
+    }
+  },
+  "domain": {
+    "apex": "bvilderlabs.com",
+    "registrar": "Cloudflare, Inc. (IANA 1910)",
+    "nameservers": ["nena.ns.cloudflare.com", "rodney.ns.cloudflare.com"],
+    "dnssecEnabled": false,
+    "dnsRecordsConfigured": false,
+    "connectedToProduction": false
+  },
+  "database": {
+    "stagingProject": "bvilder-labs-studio (Neon PostgreSQL, isolated from Treasury Guard and VELO)",
+    "runtimeRole": "bvilder_app_runtime (NOSUPERUSER, INSERT-only contact_inquiries, append-only studio_content_revisions)",
+    "migrationsApplied": ["001_contact_inquiries", "002_studio_content_and_revisions"],
+    "verifiedCounts": {
+      "studioContent": 14,
+      "studioRevisions": 18
+    },
+    "productionBranchProvisioned": false
+  },
+  "verifiedEvidence": {
+    "automatedTests": "49/49 Vitest passing across 7 suites",
+    "bundleBudget": "status: ok, 0 violations, 0 Zod client leaks, lazy WebGL chunk 553 KB",
+    "npmAuditProd": "0 high/critical vulnerabilities",
+    "rc3Interactive3DDesktop": "60.2 FPS mean (P95 16.8ms, 0 dropped frames, 0ms scroll long tasks on Intel Iris Plus 645 Metal)",
+    "rc3Interactive3DMobile2x": "30/30 WebGL FPS sustained (P95 33.4ms, auto DPR 0.85x->0.70x)",
+    "vercelStagingLighthouse": {
+      "desktop": "100/100/100/100 (LCP 0.3s, TBT 30ms, CLS 0)",
+      "mobile": "94/100/100/100 (LCP 1.0s, TBT 280ms, CLS 0)"
+    },
+    "cloudflareLocalWorkerd": {
+      "adapter": "@opennextjs/cloudflare@1.20.20 + wrangler@4.171.0",
+      "compressedWorkerKiB": 2156.76,
+      "freeTierLimitKiB": 3072,
+      "staticRoutesPrerendered": 29,
+      "routesVerifiedHttp200": 16,
+      "lighthouseDesktop": "96/100/100/100 (LCP 0.7s, TBT 140ms, CLS 0)",
+      "lighthouseMobile": "94/100/100/100 (LCP 1.1s, TBT 290ms, CLS 0)"
+    },
+    "livePreviewAuditTrail": [
+      "studio.content_updated v1 create (dpl_3NUgXfgY7MpmRRPMJhEEjgoeYUw1)",
+      "studio.content_updated v2 update (dpl_3NUgXfgY7MpmRRPMJhEEjgoeYUw1)",
+      "studio.content_restored v1->v3 across fresh deploy (dpl_G7fJ8SXaP7NVX3BTcGYCaNCVqCvD)",
+      "studio.content_deleted v4 (dpl_G7fJ8SXaP7NVX3BTcGYCaNCVqCvD)",
+      "contact.accepted INQ-MXA6NTTJ persisted:true under bvilder_app_runtime (dpl_Bs7xSraUnCs1CGy9Js7chdbWDD8a)"
+    ]
+  },
+  "knownRisks": [
+    {
+      "id": "RISK-CF-CPU-10MS",
+      "severity": "high",
+      "summary": "Cloudflare Workers Free enforces a 10ms per-invocation CPU ceiling (Error 1102). Static/SSG routes serve cleanly, but dynamic /studio and SSR cache misses must be empirically measured on live Cloudflare edge (*.workers.dev) before connecting bvilderlabs.com."
+    },
+    {
+      "id": "RISK-PHYSICAL-DEVICES",
+      "severity": "medium",
+      "summary": "Physical iPhone Safari, physical Android Chrome, Firefox, and in-app browser (X/LinkedIn) rendering has not yet been tested on real hardware."
+    },
+    {
+      "id": "RISK-REMOTE-CI-CLI",
+      "severity": "low",
+      "summary": "Local gh CLI is not installed so private PR #1 GitHub Actions check runs require visual confirmation in GitHub UI."
+    }
+  ],
+  "requiredFounderIntervention": [
+    "Authenticate Cloudflare CLI (npx wrangler login) to deploy protected zero-cost *.workers.dev edge CPU evaluation build.",
+    "Visually confirm green GitHub Actions CI checks on PR #1 and physical mobile device sign-off.",
+    "Approve final Production cutover gate: Cloudflare Workers Free vs Paid ($5/mo) vs Vercel Pro ($20/seat/mo), DNS/DNSSEC activation on bvilderlabs.com, Production Neon branch + OAuth App, and PR #1 merge."
+  ],
+  "nextExecutableAction": "Complete OpenNext vs vinext evaluation and workerd CPU/memory profiling on infra/cloudflare-evaluation, push both branches, and await founder Wrangler authentication for live *.workers.dev edge test."
+}

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { contactSubmissionSchema } from "@/lib/content-schema";
-import { persistContactInquiry } from "@/lib/db";
+import {
+  ContactStorageUnavailableError,
+  persistContactInquiry,
+} from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { auditLog, getClientKey, verifySameOrigin } from "@/lib/security";
 
@@ -78,7 +81,7 @@ export async function POST(request: Request) {
 
     const responseMessage = stored.persisted
       ? "Your inquiry has been securely recorded in our studio inbox. We will review and follow up directly."
-      : "Your inquiry passed validation and security checks in preview mode. For immediate response while database persistence is unconfigured, you may also reach @notabeinstein on X or open a discussion on GitHub.";
+      : "Your inquiry passed validation in local development mode (no database configured locally).";
 
     return NextResponse.json(
       {
@@ -90,6 +93,20 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof ContactStorageUnavailableError) {
+      auditLog("contact.storage_unconfigured", {
+        clientKey,
+        code: error.code,
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Studio inquiry storage is temporarily unavailable in this environment. Please try again later or reach out via GitHub or X.",
+        },
+        { status: 503 }
+      );
+    }
+
     auditLog("contact.storage_error", {
       clientKey,
       errorName: error instanceof Error ? error.name : "UnknownError",
@@ -99,7 +116,7 @@ export async function POST(request: Request) {
         error:
           "We could not persist your inquiry right now. Please try again later or reach out via GitHub or X.",
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

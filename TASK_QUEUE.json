@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-05T11:20:00Z",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "priority": "P0",
+      "title": "Fail-closed hosted contact persistence (prevent silent log-only drops)",
+      "owner": "antigravity",
+      "branch": "feature/cinematic-experience",
+      "status": "completed",
+      "evidence": "src/lib/db.ts throws ContactStorageUnavailableError on hosted runtimes without DATABASE_URL; POST /api/contact returns HTTP 503; verified by tests/api-routes.test.ts."
+    },
+    {
+      "id": "TASK-002",
+      "priority": "P0",
+      "title": "Establish minimal shared GitHub coordination files and governance tests",
+      "owner": "antigravity",
+      "branch": "feature/cinematic-experience",
+      "status": "completed",
+      "evidence": "AGENTS.md, PROJECT_STATE.json, TASK_QUEUE.json, DECISIONS.md, tests/governance.test.ts."
+    },
+    {
+      "id": "TASK-003",
+      "priority": "P0",
+      "title": "Evaluate OpenNext vs vinext and configure isolated infra/cloudflare-evaluation branch",
+      "owner": "antigravity",
+      "branch": "infra/cloudflare-evaluation",
+      "status": "in_progress",
+      "evidence": "Empirical vinext check + @opennextjs/cloudflare build + workerd CPU/memory profiling."
+    },
+    {
+      "id": "TASK-004",
+      "priority": "P0",
+      "title": "Authenticate Wrangler and run live *.workers.dev edge CPU test (10ms Free tier check)",
+      "owner": "founder",
+      "branch": "infra/cloudflare-evaluation",
+      "status": "blocked_founder_auth",
+      "dependsOn": ["TASK-003"],
+      "evidence": "Requires founder npx wrangler login; zero cost and zero production DNS changes."
+    },
+    {
+      "id": "TASK-005",
+      "priority": "P1",
+      "title": "Independent review of Cloudflare cutover spec, PR #1 CI badge, and Free vs Paid decision",
+      "owner": "chatgpt",
+      "branch": "infra/cloudflare-evaluation",
+      "status": "ready_for_review",
+      "dependsOn": ["TASK-003"]
+    },
+    {
+      "id": "TASK-006",
+      "priority": "P1",
+      "title": "Configure bvilderlabs.com DNSSEC, SSL Full Strict, www->apex 301 redirect, Production Neon branch, and Production GitHub OAuth App",
+      "owner": "founder",
+      "branch": "main",
+      "status": "awaiting_approval",
+      "dependsOn": ["TASK-004", "TASK-005"]
+    },
+    {
+      "id": "TASK-007",
+      "priority": "P1",
+      "title": "Merge PR #1 into main, connect bvilderlabs.com custom domain, and run post-cutover verification",
+      "owner": "antigravity",
+      "branch": "main",
+      "status": "awaiting_approval",
+      "dependsOn": ["TASK-006"]
+    }
+  ]
+}

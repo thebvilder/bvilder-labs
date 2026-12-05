@@ -1,10 +1,20 @@
 import { neon } from "@neondatabase/serverless";
+import { isHostedDeploymentRuntime } from "./auth";
 import type { ContactSubmission } from "./content-schema";
 
 export interface StoredInquiryResult {
   persisted: boolean;
-  mode: "neon-postgresql" | "validated-log-only";
+  mode: "neon-postgresql" | "local-dev-log-only";
   referenceId: string;
+}
+
+export class ContactStorageUnavailableError extends Error {
+  public readonly code = "contact_storage_unconfigured";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "ContactStorageUnavailableError";
+  }
 }
 
 export async function persistContactInquiry(
@@ -15,9 +25,17 @@ export async function persistContactInquiry(
   const databaseUrl = process.env.DATABASE_URL?.trim();
 
   if (!databaseUrl) {
+    // Hosted deployments (Vercel & Cloudflare Workers) MUST fail closed so
+    // real visitor inquiries can never silently disappear via log-only fallback.
+    if (isHostedDeploymentRuntime()) {
+      throw new ContactStorageUnavailableError(
+        "Contact persistence database is not configured in this hosted runtime."
+      );
+    }
+
     return {
       persisted: false,
-      mode: "validated-log-only",
+      mode: "local-dev-log-only",
       referenceId,
     };
   }
