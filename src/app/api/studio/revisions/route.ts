@@ -9,7 +9,7 @@ import {
 } from "@/lib/content";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { auditLog, getClientKey, verifySameOrigin } from "@/lib/security";
-import { revalidateTargetedPaths } from "../content/route";
+import { revalidateTargetedPaths } from "@/lib/revalidate";
 
 const VALID_COLLECTIONS = new Set<ContentCollection>([
   "projects",

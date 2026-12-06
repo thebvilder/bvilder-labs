@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getOwnerSession } from "@/lib/auth";
@@ -10,6 +9,7 @@ import {
   type ContentCollection,
 } from "@/lib/content";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { revalidateTargetedPaths } from "@/lib/revalidate";
 import { auditLog, getClientKey, verifySameOrigin } from "@/lib/security";
 
 const VALID_COLLECTIONS = new Set<ContentCollection>([
@@ -18,24 +18,6 @@ const VALID_COLLECTIONS = new Set<ContentCollection>([
   "experiments",
   "journal",
 ]);
-
-export function revalidateTargetedPaths(collection: ContentCollection, itemId?: string) {
-  revalidatePath("/studio");
-  revalidatePath("/");
-  revalidatePath("/sitemap.xml");
-
-  if (collection === "projects") {
-    revalidatePath("/projects");
-    if (itemId) revalidatePath(`/projects/${itemId}`);
-  } else if (collection === "research") {
-    revalidatePath("/research");
-    if (itemId) revalidatePath(`/research/${itemId}`);
-  } else if (collection === "experiments") {
-    revalidatePath("/experiments");
-  } else if (collection === "journal") {
-    revalidatePath("/journal");
-  }
-}
 
 export async function GET() {
   const session = await getOwnerSession();
