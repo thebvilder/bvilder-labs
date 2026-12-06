@@ -4,12 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkExportCompleteness,
-  createArtifactProvenance,
   DEFAULT_PROVENANCE_REL_PATH,
-  loadWranglerConfig,
   VALID_TARGETS,
   verifyDeployTarget,
-  writeArtifactProvenance,
 } from "./cloudflare-artifact-lib.mjs";
 
 const PREVIOUS_OUT_DIRNAME = ".out-previous";
@@ -22,8 +19,10 @@ function parseArgs(argv) {
   const parsed = {
     rollback: false,
     target: (process.env.STATIC_EXPORT_TARGET ?? "evaluation").trim(),
+    targetSpecified: false,
     root: process.cwd(),
     sourceDir: null,
+    sourceProvenancePath: null,
     strictPublishedContent: null,
   };
   for (const arg of argv) {
@@ -31,18 +30,41 @@ function parseArgs(argv) {
       parsed.rollback = true;
     } else if (arg.startsWith("--target=")) {
       parsed.target = arg.slice("--target=".length).trim();
+      parsed.targetSpecified = true;
     } else if (arg.startsWith("--root=")) {
       parsed.root = path.resolve(arg.slice("--root=".length).trim());
     } else if (arg.startsWith("--source-dir=")) {
-      parsed.sourceDir = path.resolve(arg.slice("--source-dir=".length).trim());
+      parsed.sourceDir = arg.slice("--source-dir=".length).trim();
+    } else if (arg.startsWith("--source-provenance=")) {
+      parsed.sourceProvenancePath = arg.slice("--source-provenance=".length).trim();
     } else if (arg.startsWith("--strict=")) {
-      parsed.strictPublishedContent = arg.slice("--strict=".length).trim() === "1";
+      const raw = arg.slice("--strict=".length).trim().toLowerCase();
+      parsed.strictPublishedContent = raw === "1" || raw === "true";
     }
+  }
+  if (parsed.sourceDir) {
+    parsed.sourceDir = path.resolve(parsed.sourceDir);
+  }
+  if (parsed.sourceProvenancePath) {
+    parsed.sourceProvenancePath = path.resolve(parsed.root, parsed.sourceProvenancePath);
   }
   return parsed;
 }
 
-export function rollbackStaticPublish({ root = process.cwd() } = {}) {
+export function rollbackStaticPublish({
+  root = process.cwd(),
+  expectedTarget = null,
+} = {}) {
+  if (
+    expectedTarget !== null &&
+    expectedTarget !== undefined &&
+    !VALID_TARGETS.includes(expectedTarget)
+  ) {
+    throw new Error(
+      `Invalid expectedTarget '${expectedTarget}'. Expected one of: ${VALID_TARGETS.join(", ")}.`
+    );
+  }
+
   const outDir = path.join(root, "out");
   const prevOutDir = path.join(root, PREVIOUS_OUT_DIRNAME);
   const provenancePath = path.join(root, DEFAULT_PROVENANCE_REL_PATH);
@@ -64,10 +86,12 @@ export function rollbackStaticPublish({ root = process.cwd() } = {}) {
     );
   }
 
+  const targetToVerify = expectedTarget ?? prevProvenance.target;
+
   // Verify `.out-previous` integrity BEFORE touching live `out/`
   const preCheck = verifyDeployTarget({
     root,
-    requestedTarget: prevProvenance.target,
+    requestedTarget: targetToVerify,
     outDir: prevOutDir,
     provenancePath: prevProvenancePath,
   });
@@ -98,7 +122,7 @@ export function rollbackStaticPublish({ root = process.cwd() } = {}) {
 
   const postCheck = verifyDeployTarget({
     root,
-    requestedTarget: prevProvenance.target,
+    requestedTarget: targetToVerify,
     outDir,
     provenancePath,
   });
@@ -124,6 +148,7 @@ export function atomicStaticPublish({
   root = process.cwd(),
   target = "evaluation",
   sourceDir = null,
+  sourceProvenancePath = null,
   strictPublishedContent = null,
 } = {}) {
   if (!VALID_TARGETS.includes(target)) {
@@ -132,16 +157,32 @@ export function atomicStaticPublish({
     );
   }
 
-  const effectiveStrict =
-    strictPublishedContent === null ? target === "production" : Boolean(strictPublishedContent);
+  const hasSourceDir = sourceDir !== null && sourceDir !== undefined;
 
-  if (!sourceDir && target === "production" && !process.env.DATABASE_URL?.trim()) {
+  if (target === "production" && hasSourceDir) {
+    throw new Error(
+      "Production atomic publish forbids --source-dir; production artifacts must be built fresh from the authoritative Neon database with STRICT_PUBLISHED_CONTENT=1."
+    );
+  }
+
+  if (target === "production" && strictPublishedContent === false) {
+    throw new Error(
+      "Production atomic publish requires STRICT_PUBLISHED_CONTENT=1."
+    );
+  }
+
+  if (target === "production" && !process.env.DATABASE_URL?.trim()) {
     throw new Error(
       "Production atomic publish requires DATABASE_URL for authoritative Neon content export."
     );
   }
 
-  const wranglerConfig = loadWranglerConfig(root);
+  if (hasSourceDir && strictPublishedContent === true) {
+    throw new Error(
+      "Cannot assert strictPublishedContent=true when staging from --source-dir; run a fresh authoritative build instead."
+    );
+  }
+
   const ts = `${Date.now()}-${process.pid}`;
   const outDir = path.join(root, "out");
   const prevOutDir = path.join(root, PREVIOUS_OUT_DIRNAME);
@@ -160,19 +201,34 @@ export function atomicStaticPublish({
   };
 
   try {
-    if (sourceDir) {
-      if (!fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
+    if (hasSourceDir) {
+      if (!sourceDir || !fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
         throw new Error(`Missing --source-dir directory: ${sourceDir}`);
       }
-      fs.cpSync(sourceDir, stagingDir, { recursive: true });
-      const stagingProvenance = createArtifactProvenance({
+      if (typeof sourceProvenancePath === "string" && !sourceProvenancePath.trim()) {
+        throw new Error("Invalid empty --source-provenance path.");
+      }
+
+      const resolvedSourceProvenancePath =
+        sourceProvenancePath === null || sourceProvenancePath === undefined
+          ? path.join(root, DEFAULT_PROVENANCE_REL_PATH)
+          : path.resolve(root, sourceProvenancePath);
+
+      const sourceVerify = verifyDeployTarget({
         root,
-        outDir: stagingDir,
-        target,
-        strictPublishedContent: effectiveStrict,
-        wranglerConfig,
+        requestedTarget: "evaluation",
+        outDir: sourceDir,
+        provenancePath: resolvedSourceProvenancePath,
       });
-      writeArtifactProvenance(stagingProvenance, stagingProvenancePath);
+      if (!sourceVerify.ok) {
+        throw new Error(
+          `Source artifact provenance verification failed:\n- ${sourceVerify.errors.join("\n- ")}`
+        );
+      }
+
+      fs.cpSync(sourceDir, stagingDir, { recursive: true });
+      fs.mkdirSync(path.dirname(stagingProvenancePath), { recursive: true });
+      fs.copyFileSync(resolvedSourceProvenancePath, stagingProvenancePath);
     } else {
       // Preserve live `out/` while Next.js exports into `./out`, then move the
       // newly built artifact into `.out-staging-<ts>` for pre-swap verification.
@@ -236,10 +292,11 @@ export function atomicStaticPublish({
 
     const hadLiveOut = fs.existsSync(outDir);
     const hadLiveProvenance = fs.existsSync(provenancePath);
+    const preservePreviousProvenance = hadLiveOut && hadLiveProvenance;
     if (hadLiveOut) {
       fs.renameSync(outDir, prevOutDir);
     }
-    if (hadLiveProvenance) {
+    if (preservePreviousProvenance) {
       fs.mkdirSync(path.dirname(prevProvenancePath), { recursive: true });
       fs.renameSync(provenancePath, prevProvenancePath);
     }
@@ -252,7 +309,11 @@ export function atomicStaticPublish({
       if (!fs.existsSync(outDir) && hadLiveOut && fs.existsSync(prevOutDir)) {
         fs.renameSync(prevOutDir, outDir);
       }
-      if (!fs.existsSync(provenancePath) && hadLiveProvenance && fs.existsSync(prevProvenancePath)) {
+      if (
+        !fs.existsSync(provenancePath) &&
+        preservePreviousProvenance &&
+        fs.existsSync(prevProvenancePath)
+      ) {
         fs.renameSync(prevProvenancePath, provenancePath);
       }
       throw swapError;
@@ -283,7 +344,7 @@ export function atomicStaticPublish({
       fileCount: liveVerify.computed.fileCount,
       manifestSha256: liveVerify.computed.manifestSha256,
       totalJsChunks: completeness.totalJsChunks,
-      previousBackupAvailable: hadLiveOut && hadLiveProvenance,
+      previousBackupAvailable: preservePreviousProvenance,
     };
   } catch (error) {
     cleanupStaging();
@@ -299,11 +360,15 @@ if (isMain) {
   const args = parseArgs(process.argv.slice(2));
   try {
     const result = args.rollback
-      ? rollbackStaticPublish({ root: args.root })
+      ? rollbackStaticPublish({
+          root: args.root,
+          expectedTarget: args.targetSpecified ? args.target : null,
+        })
       : atomicStaticPublish({
           root: args.root,
           target: args.target,
           sourceDir: args.sourceDir,
+          sourceProvenancePath: args.sourceProvenancePath,
           strictPublishedContent: args.strictPublishedContent,
         });
     console.log(JSON.stringify(result, null, 2));

@@ -59,14 +59,16 @@ STATIC_EXPORT_TARGET=production DATABASE_URL="$PROD_DATABASE_URL" \
   node scripts/atomic-static-publish.mjs --target=production
 
 # Instant local artifact rollback to .out-previous + provenance.previous.json
-node scripts/atomic-static-publish.mjs --rollback
+# (optionally lock the rollback target with --target=production or --target=evaluation)
+node scripts/atomic-static-publish.mjs --rollback --target=production
 ```
 
 `scripts/atomic-static-publish.mjs`:
-1. Stages the candidate build in `.out-staging-<timestamp>` while keeping existing `./out` intact on failure.
-2. Verifies required routes (`index.html`, `404.html`, `_headers`, `robots.txt`, `sitemap.xml`, `/projects`, `/research`, `/experiments`, `/journal`, `/about`, `/contact`, `/studio`), client JS bundle budgets (`<= 260 KB` app chunks, `<= 580 KB` lazy WebGL, zero Zod browser leak), and target-lock provenance.
-3. Atomically rotates `./out` -> `.out-previous` and `.out-staging-<timestamp>` -> `./out`.
-4. `--rollback` verifies `.out-previous` integrity against `.cloudflare-build/provenance.previous.json` before atomically restoring it to `./out`.
+1. Enforces fail-closed publication invariants before staging: `--target=production` forbids `--source-dir` and requires a fresh authoritative Neon build (`DATABASE_URL` set and `STRICT_PUBLISHED_CONTENT=1`); `--source-dir` is permitted for `--target=evaluation` only, forbids asserting `strictPublishedContent=true`, and requires an existing verified evaluation provenance file (`--source-provenance=...`, defaulting to `.cloudflare-build/provenance.json`) validated via `verifyDeployTarget` prior to copying (never forging provenance).
+2. Stages the candidate build in `.out-staging-<timestamp>` while keeping existing `./out` intact on failure.
+3. Verifies required routes (`index.html`, `404.html`, `_headers`, `robots.txt`, `sitemap.xml`, `/projects`, `/research`, `/experiments`, `/journal`, `/about`, `/contact`, `/studio`), client JS bundle budgets (`<= 260 KB` app chunks, `<= 580 KB` lazy WebGL, zero Zod browser leak), and target-lock provenance.
+4. Atomically rotates `./out` -> `.out-previous` and `.out-staging-<timestamp>` -> `./out`.
+5. `--rollback` (with optional `--target=<evaluation|production>` target lock) verifies `.out-previous` integrity against `.cloudflare-build/provenance.previous.json` before atomically restoring it to `./out`.
 
 ### 3.2 Cloudflare Versions Atomic Edge Cutover & Rollback
 

@@ -597,6 +597,7 @@ describe("Cloudflare P0 release hardening", () => {
     });
 
     it("supports atomic staging, swap, failure preservation, and verified rollback", async () => {
+      const lib = await import("../scripts/cloudflare-artifact-lib.mjs");
       const atomic = await import("../scripts/atomic-static-publish.mjs");
       const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bvl-atomic-"));
       tempDirs.push(tmpRoot);
@@ -613,25 +614,58 @@ describe("Cloudflare P0 release hardening", () => {
       createMinimalValidExport(srcBroken, "release-broken");
       fs.rmSync(path.join(srcBroken, "sitemap.xml"));
 
-      // Publish v1
+      const defaultProvPath = path.join(tmpRoot, ".cloudflare-build", "provenance.json");
+      const provV2Path = path.join(tmpRoot, ".cloudflare-build", "provenance.v2.json");
+      const provBrokenPath = path.join(tmpRoot, ".cloudflare-build", "provenance.broken.json");
+
+      lib.writeArtifactProvenance(
+        lib.createArtifactProvenance({
+          root: tmpRoot,
+          outDir: srcV1,
+          target: "evaluation",
+          strictPublishedContent: false,
+        }),
+        defaultProvPath
+      );
+      lib.writeArtifactProvenance(
+        lib.createArtifactProvenance({
+          root: tmpRoot,
+          outDir: srcV2,
+          target: "evaluation",
+          strictPublishedContent: false,
+        }),
+        provV2Path
+      );
+      lib.writeArtifactProvenance(
+        lib.createArtifactProvenance({
+          root: tmpRoot,
+          outDir: srcBroken,
+          target: "evaluation",
+          strictPublishedContent: false,
+        }),
+        provBrokenPath
+      );
+
+      // Publish v1 using default verified evaluation provenance
       const pub1 = atomic.atomicStaticPublish({
         root: tmpRoot,
-        target: "production",
+        target: "evaluation",
         sourceDir: srcV1,
-        strictPublishedContent: true,
       });
       expect(pub1.status).toBe("ok");
+      expect(pub1.target).toBe("evaluation");
+      expect(pub1.strictPublishedContent).toBe(false);
       expect(fs.readFileSync(path.join(tmpRoot, "out", "index.html"), "utf8")).toContain(
         "release-v1"
       );
 
-      // Attempt broken publish -> must fail and preserve v1 untouched
+      // Attempt broken publish -> must fail completeness check and preserve v1 untouched
       expect(() =>
         atomic.atomicStaticPublish({
           root: tmpRoot,
-          target: "production",
+          target: "evaluation",
           sourceDir: srcBroken,
-          strictPublishedContent: true,
+          sourceProvenancePath: provBrokenPath,
         })
       ).toThrow(/Missing or empty required static asset: sitemap\.xml/);
       expect(fs.readFileSync(path.join(tmpRoot, "out", "index.html"), "utf8")).toContain(
@@ -641,9 +675,9 @@ describe("Cloudflare P0 release hardening", () => {
       // Publish v2 -> swaps v1 into .out-previous and v2 into out
       const pub2 = atomic.atomicStaticPublish({
         root: tmpRoot,
-        target: "production",
+        target: "evaluation",
         sourceDir: srcV2,
-        strictPublishedContent: true,
+        sourceProvenancePath: provV2Path,
       });
       expect(pub2.status).toBe("ok");
       expect(pub2.previousBackupAvailable).toBe(true);
@@ -652,14 +686,307 @@ describe("Cloudflare P0 release hardening", () => {
         "release-v2"
       );
 
-      // Rollback -> restores v1 + v1 provenance atomically
-      const rb = atomic.rollbackStaticPublish({ root: tmpRoot });
+      // Rollback with mismatched expectedTarget -> must fail closed and leave v2 untouched
+      expect(() =>
+        atomic.rollbackStaticPublish({ root: tmpRoot, expectedTarget: "production" })
+      ).toThrow(/Build\/deploy target mismatch/);
+      expect(fs.readFileSync(path.join(tmpRoot, "out", "index.html"), "utf8")).toContain(
+        "release-v2"
+      );
+
+      // Rollback with matching expectedTarget -> restores v1 + v1 provenance atomically
+      const rb = atomic.rollbackStaticPublish({
+        root: tmpRoot,
+        expectedTarget: "evaluation",
+      });
       expect(rb.status).toBe("ok");
       expect(rb.action).toBe("rollback");
+      expect(rb.target).toBe("evaluation");
       expect(rb.manifestSha256).toBe(pub1.manifestSha256);
       expect(fs.readFileSync(path.join(tmpRoot, "out", "index.html"), "utf8")).toContain(
         "release-v1"
       );
+    });
+
+    it("forbids --source-dir on production atomic publish both without and with DATABASE_URL", async () => {
+      const atomic = await import("../scripts/atomic-static-publish.mjs");
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bvl-prod-no-srcdir-"));
+      tempDirs.push(tmpRoot);
+      fs.copyFileSync(
+        path.join(ROOT, "wrangler.jsonc"),
+        path.join(tmpRoot, "wrangler.jsonc")
+      );
+
+      const srcDir = path.join(tmpRoot, "unverified-src");
+      createMinimalValidExport(srcDir, "forged-prod");
+
+      // Fails closed when DATABASE_URL is unset
+      delete process.env.DATABASE_URL;
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "production",
+          sourceDir: srcDir,
+        })
+      ).toThrow(/Production atomic publish forbids --source-dir/);
+
+      // Fails closed even when DATABASE_URL IS set
+      process.env.DATABASE_URL =
+        "postgresql://bvilder_app_runtime:test@ep-test.neon.tech/neondb";
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "production",
+          sourceDir: srcDir,
+          strictPublishedContent: true,
+        })
+      ).toThrow(/Production atomic publish forbids --source-dir/);
+
+      // Fresh production publish still unconditionally requires DATABASE_URL
+      delete process.env.DATABASE_URL;
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "production",
+        })
+      ).toThrow(/Production atomic publish requires DATABASE_URL/);
+    });
+
+    it("CLI --target=production --source-dir exits non-zero (1) and leaves live out/ and provenance untouched", async () => {
+      const lib = await import("../scripts/cloudflare-artifact-lib.mjs");
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bvl-prod-cli-block-"));
+      tempDirs.push(tmpRoot);
+      fs.copyFileSync(
+        path.join(ROOT, "wrangler.jsonc"),
+        path.join(tmpRoot, "wrangler.jsonc")
+      );
+
+      const liveOut = path.join(tmpRoot, "out");
+      const liveProvPath = path.join(tmpRoot, ".cloudflare-build", "provenance.json");
+      createMinimalValidExport(liveOut, "live-prod-v1");
+      lib.writeArtifactProvenance(
+        lib.createArtifactProvenance({
+          root: tmpRoot,
+          outDir: liveOut,
+          target: "production",
+          strictPublishedContent: true,
+        }),
+        liveProvPath
+      );
+
+      const originalIndex = fs.readFileSync(path.join(liveOut, "index.html"), "utf8");
+      const originalProv = fs.readFileSync(liveProvPath, "utf8");
+
+      const forgedSrc = path.join(tmpRoot, "forged-src");
+      createMinimalValidExport(forgedSrc, "forged-bypass");
+
+      const cliRes = spawnSync(
+        process.execPath,
+        [
+          path.join(ROOT, "scripts", "atomic-static-publish.mjs"),
+          "--target=production",
+          `--root=${tmpRoot}`,
+          `--source-dir=${forgedSrc}`,
+        ],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            DATABASE_URL:
+              "postgresql://bvilder_app_runtime:test@ep-test.neon.tech/neondb",
+          },
+        }
+      );
+
+      expect(cliRes.status).toBe(1);
+      expect(cliRes.stderr).toContain("Production atomic publish forbids --source-dir");
+      expect(fs.readFileSync(path.join(liveOut, "index.html"), "utf8")).toBe(originalIndex);
+      expect(fs.readFileSync(liveProvPath, "utf8")).toBe(originalProv);
+      expect(
+        fs.readdirSync(tmpRoot).filter((entry) => entry.startsWith(".out-staging-"))
+      ).toEqual([]);
+    });
+
+    it("forbids strictPublishedContent=false on production atomic publish via API and CLI", async () => {
+      const atomic = await import("../scripts/atomic-static-publish.mjs");
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bvl-prod-strict-"));
+      tempDirs.push(tmpRoot);
+      fs.copyFileSync(
+        path.join(ROOT, "wrangler.jsonc"),
+        path.join(tmpRoot, "wrangler.jsonc")
+      );
+
+      process.env.DATABASE_URL =
+        "postgresql://bvilder_app_runtime:test@ep-test.neon.tech/neondb";
+
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "production",
+          strictPublishedContent: false,
+        })
+      ).toThrow(/Production atomic publish requires STRICT_PUBLISHED_CONTENT=1/);
+
+      const cliRes = spawnSync(
+        process.execPath,
+        [
+          path.join(ROOT, "scripts", "atomic-static-publish.mjs"),
+          "--target=production",
+          "--strict=0",
+          `--root=${tmpRoot}`,
+        ],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            DATABASE_URL:
+              "postgresql://bvilder_app_runtime:test@ep-test.neon.tech/neondb",
+          },
+        }
+      );
+
+      expect(cliRes.status).toBe(1);
+      expect(cliRes.stderr).toContain(
+        "Production atomic publish requires STRICT_PUBLISHED_CONTENT=1."
+      );
+    });
+
+    it("forbids forging strictPublishedContent=true on evaluation --source-dir", async () => {
+      const lib = await import("../scripts/cloudflare-artifact-lib.mjs");
+      const atomic = await import("../scripts/atomic-static-publish.mjs");
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bvl-eval-strict-"));
+      tempDirs.push(tmpRoot);
+      fs.copyFileSync(
+        path.join(ROOT, "wrangler.jsonc"),
+        path.join(tmpRoot, "wrangler.jsonc")
+      );
+
+      const evalSrc = path.join(tmpRoot, "eval-src");
+      const evalProvPath = path.join(tmpRoot, ".cloudflare-build", "eval-prov.json");
+      createMinimalValidExport(evalSrc, "eval-candidate");
+      lib.writeArtifactProvenance(
+        lib.createArtifactProvenance({
+          root: tmpRoot,
+          outDir: evalSrc,
+          target: "evaluation",
+          strictPublishedContent: false,
+        }),
+        evalProvPath
+      );
+
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "evaluation",
+          sourceDir: evalSrc,
+          sourceProvenancePath: evalProvPath,
+          strictPublishedContent: true,
+        })
+      ).toThrow(/Cannot assert strictPublishedContent=true when staging from --source-dir/);
+
+      const cliRes = spawnSync(
+        process.execPath,
+        [
+          path.join(ROOT, "scripts", "atomic-static-publish.mjs"),
+          "--target=evaluation",
+          "--strict=1",
+          `--root=${tmpRoot}`,
+          `--source-dir=${evalSrc}`,
+          `--source-provenance=${evalProvPath}`,
+        ],
+        { encoding: "utf8" }
+      );
+      expect(cliRes.status).toBe(1);
+      expect(cliRes.stderr).toContain(
+        "Cannot assert strictPublishedContent=true when staging from --source-dir"
+      );
+    });
+
+    it("fails closed for evaluation --source-dir on missing, mismatched, or tampered provenance and copies verified provenance verbatim", async () => {
+      const lib = await import("../scripts/cloudflare-artifact-lib.mjs");
+      const atomic = await import("../scripts/atomic-static-publish.mjs");
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bvl-eval-prov-"));
+      tempDirs.push(tmpRoot);
+      fs.copyFileSync(
+        path.join(ROOT, "wrangler.jsonc"),
+        path.join(tmpRoot, "wrangler.jsonc")
+      );
+
+      const evalSrc = path.join(tmpRoot, "eval-src");
+      createMinimalValidExport(evalSrc, "eval-verified");
+
+      // 1. Missing default provenance
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "evaluation",
+          sourceDir: evalSrc,
+        })
+      ).toThrow(/Missing artifact provenance file/);
+
+      // 2. Mismatched provenance target (production provenance presented to evaluation --source-dir)
+      const prodProvPath = path.join(tmpRoot, ".cloudflare-build", "prod-prov.json");
+      lib.writeArtifactProvenance(
+        lib.createArtifactProvenance({
+          root: tmpRoot,
+          outDir: evalSrc,
+          target: "production",
+          strictPublishedContent: true,
+        }),
+        prodProvPath
+      );
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "evaluation",
+          sourceDir: evalSrc,
+          sourceProvenancePath: prodProvPath,
+        })
+      ).toThrow(/Build\/deploy target mismatch/);
+
+      // 3. Tampered source directory fails integrity check before staging
+      const evalProvPath = path.join(tmpRoot, ".cloudflare-build", "eval-prov.json");
+      const fixedBuiltAt = "2026-01-15T12:00:00.000Z";
+      const validEvalProv = lib.createArtifactProvenance({
+        root: tmpRoot,
+        outDir: evalSrc,
+        target: "evaluation",
+        strictPublishedContent: false,
+        builtAt: fixedBuiltAt,
+      });
+      lib.writeArtifactProvenance(validEvalProv, evalProvPath);
+
+      const tamperedSrc = path.join(tmpRoot, "eval-tampered");
+      fs.cpSync(evalSrc, tamperedSrc, { recursive: true });
+      fs.appendFileSync(path.join(tamperedSrc, "index.html"), "<!-- tampered -->", "utf8");
+
+      expect(() =>
+        atomic.atomicStaticPublish({
+          root: tmpRoot,
+          target: "evaluation",
+          sourceDir: tamperedSrc,
+          sourceProvenancePath: evalProvPath,
+        })
+      ).toThrow(/Artifact integrity mismatch/);
+
+      // 4. Valid verified evaluation artifact + matching provenance succeeds and preserves original provenance verbatim
+      const result = atomic.atomicStaticPublish({
+        root: tmpRoot,
+        target: "evaluation",
+        sourceDir: evalSrc,
+        sourceProvenancePath: evalProvPath,
+      });
+      expect(result.status).toBe("ok");
+      expect(result.target).toBe("evaluation");
+      expect(result.strictPublishedContent).toBe(false);
+      expect(result.manifestSha256).toBe(validEvalProv.manifestSha256);
+
+      const liveProv = JSON.parse(
+        fs.readFileSync(path.join(tmpRoot, ".cloudflare-build", "provenance.json"), "utf8")
+      );
+      expect(liveProv.builtAt).toBe(fixedBuiltAt);
+      expect(liveProv.strictPublishedContent).toBe(false);
+      expect(liveProv.manifestSha256).toBe(validEvalProv.manifestSha256);
     });
   });
 
