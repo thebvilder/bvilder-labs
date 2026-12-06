@@ -142,7 +142,7 @@ describe("Cloudflare automated publishing, concurrency & idempotency guards (Sec
   });
 
   describe("1. GitHub Actions workflow (.github/workflows/cloudflare-eval-republish.yml)", () => {
-    it("is strictly target-locked to evaluation with least privilege, serialized concurrency, fail-closed checks, and rollback", () => {
+    it("is strictly locked to the cloudflare-evaluation environment & branch with durable cross-run tracking, authenticated verification, and rollback", () => {
       expect(fs.existsSync(WORKFLOW_PATH)).toBe(true);
       const yaml = fs.readFileSync(WORKFLOW_PATH, "utf8");
 
@@ -159,14 +159,22 @@ describe("Cloudflare automated publishing, concurrency & idempotency guards (Sec
       expect(yaml).toMatch(/concurrency:\s*\n\s*group:\s*cloudflare-eval-republish/);
       expect(yaml).toMatch(/cancel-in-progress:\s*false/);
 
-      // Target-locked to evaluation
+      // Isolated GitHub Environment + branch enforcement
+      expect(yaml).toMatch(/environment:\s*\n\s*name:\s*cloudflare-evaluation/);
+      expect(yaml).toContain("refs/heads/infra/cloudflare-static-api");
+      expect(yaml).toContain("ref: infra/cloudflare-static-api");
+
+      // Target-locked to evaluation with strict authoritative Neon content & durable ledger
       expect(yaml).toContain("STATIC_EXPORT_TARGET: evaluation");
-      expect(yaml).toContain("node scripts/atomic-static-publish.mjs --target=evaluation");
+      expect(yaml).toContain('STRICT_PUBLISHED_CONTENT: "1"');
+      expect(yaml).toContain("node scripts/publish-ledger.mjs");
+      expect(yaml).toContain("node scripts/atomic-static-publish.mjs --target=evaluation --strict=1");
       expect(yaml).toContain("node scripts/verify-deploy-target.mjs --target=evaluation");
       expect(yaml).toContain("npm run check:bundles");
       expect(yaml).toContain("wrangler@4 versions upload --env evaluation");
       expect(yaml).toContain("wrangler@4 versions deploy");
       expect(yaml).toContain("--env evaluation --yes");
+      expect(yaml).toContain("node scripts/verify-eval-edge-content.mjs");
 
       // Zero production deploy commands or production secrets
       expect(yaml).not.toContain("--target=production");
@@ -188,22 +196,22 @@ describe("Cloudflare automated publishing, concurrency & idempotency guards (Sec
         expect(line).toContain("--env evaluation");
       }
 
-      // Allowed secrets only
+      // Allowed environment-scoped evaluation secrets only
       const secretRefs = Array.from(yaml.matchAll(/secrets\.([A-Z0-9_]+)/g)).map((m) => m[1]);
       expect(new Set(secretRefs)).toEqual(
         new Set([
           "CLOUDFLARE_API_TOKEN",
           "CLOUDFLARE_ACCOUNT_ID",
           "EVAL_NEON_DATABASE_URL",
+          "EVAL_ACCESS_TOKEN",
         ])
       );
 
-      // Fail-closed 401 + X-Robots-Tag verification & automatic rollback present
-      expect(yaml).toContain("res.status !== 401");
-      expect(yaml).toContain("noindex");
-      expect(yaml).toContain("nofollow");
+      // Automatic verified previous-version rollback & durable lease release present
       expect(yaml).toContain("if: failure() && steps.deploy_eval.outcome == 'success'");
       expect(yaml).toContain("wrangler@4 rollback --env evaluation --yes");
+      expect(yaml).toContain("node scripts/publish-ledger.mjs rollback");
+      expect(yaml).toContain("node scripts/publish-ledger.mjs release");
     });
   });
 
@@ -647,6 +655,459 @@ describe("Cloudflare automated publishing, concurrency & idempotency guards (Sec
       await expect(getAllExperiments()).rejects.toThrow(
         "Authoritative content read failed; refusing static release"
       );
+    });
+  });
+
+  describe("4. Durable cross-run monotonic publish ledger (scripts/publish-ledger.mjs)", () => {
+    function createMockLedgerSql(initialRevId = 10) {
+      let maxRevisionId = initialRevId;
+      const stateMap = new Map<string, Record<string, unknown>>();
+      const runs: Array<Record<string, unknown>> = [];
+      const contentRows: Array<Record<string, unknown>> = [
+        {
+          collection: "projects",
+          item_id: "treasury-guard",
+          publication_status: "published",
+          version: 2,
+          content_sha256: "sha-tg-v2",
+          payload: { name: "Treasury Guard" },
+        },
+        {
+          collection: "experiments",
+          item_id: "hidden-draft-exp",
+          publication_status: "draft",
+          version: 1,
+          content_sha256: "sha-draft-v1",
+          payload: { title: "Hidden Draft Experiment" },
+        },
+      ];
+
+      const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const q = strings.join(" ").replace(/\s+/g, " ").trim();
+        if (q.startsWith("INSERT INTO static_publish_state")) {
+          const [target, workerName] = values as [string, string];
+          if (!stateMap.has(target)) {
+            stateMap.set(target, {
+              target,
+              worker_name: workerName,
+              last_content_revision_id: 0,
+              last_content_snapshot_sha256: "",
+              last_manifest_sha256: "",
+              active_worker_version_id: null,
+              previous_worker_version_id: null,
+              active_git_sha: null,
+              active_run_id: null,
+              lease_owner: null,
+              lease_expires_at: null,
+            });
+          }
+          return [];
+        }
+        if (q.startsWith("UPDATE static_publish_state SET lease_owner =") && q.includes("RETURNING")) {
+          const [leaseOwner, ttlSec, target] = values as [string, number, string];
+          const row = stateMap.get(target);
+          if (!row) return [];
+          const now = Date.now();
+          const exp = row.lease_expires_at ? Date.parse(String(row.lease_expires_at)) : 0;
+          if (row.lease_owner && exp > now) {
+            return [];
+          }
+          row.lease_owner = leaseOwner;
+          row.lease_expires_at = new Date(now + ttlSec * 1000).toISOString();
+          return [{ ...row }];
+        }
+        if (q.startsWith("SELECT lease_owner, lease_expires_at FROM static_publish_state")) {
+          const [target] = values as [string];
+          const row = stateMap.get(target);
+          return row ? [{ lease_owner: row.lease_owner, lease_expires_at: row.lease_expires_at }] : [];
+        }
+        if (q.startsWith("UPDATE static_publish_state SET lease_owner = NULL")) {
+          const [target, leaseOwner] = values as [string, string];
+          const row = stateMap.get(target);
+          if (row && row.lease_owner === leaseOwner) {
+            row.lease_owner = null;
+            row.lease_expires_at = null;
+            return [{ target }];
+          }
+          return [];
+        }
+        if (q.startsWith("SELECT COALESCE(MAX(id), 0) AS max_revision_id")) {
+          return [{ max_revision_id: maxRevisionId }];
+        }
+        if (q.startsWith("SELECT collection, item_id, publication_status")) {
+          return [...contentRows];
+        }
+        if (q.startsWith("INSERT INTO static_publish_runs")) {
+          const [
+            target,
+            action,
+            contentRevisionId,
+            contentSnapshotSha256,
+            manifestSha256,
+            workerVersionId,
+            previousWorkerVersionId,
+            gitSha,
+            runnerId,
+            reason,
+          ] = values;
+          runs.push({
+            target,
+            action,
+            contentRevisionId,
+            contentSnapshotSha256,
+            manifestSha256,
+            workerVersionId,
+            previousWorkerVersionId,
+            gitSha,
+            runnerId,
+            reason,
+          });
+          return [];
+        }
+        if (q.startsWith("UPDATE static_publish_state SET last_content_revision_id =")) {
+          const [rev, snap, manifest, prevVer, newVer, gitSha, runnerId, target, leaseOwner] =
+            values as [number, string, string, string | null, string, string | null, string | null, string, string];
+          const row = stateMap.get(target);
+          if (!row || row.lease_owner !== leaseOwner || Number(row.last_content_revision_id) > rev) {
+            return [];
+          }
+          row.previous_worker_version_id = prevVer ?? row.active_worker_version_id;
+          row.active_worker_version_id = newVer;
+          row.last_content_revision_id = rev;
+          row.last_content_snapshot_sha256 = snap;
+          row.last_manifest_sha256 = manifest;
+          row.active_git_sha = gitSha;
+          row.active_run_id = runnerId;
+          row.lease_owner = null;
+          row.lease_expires_at = null;
+          return [{ ...row }];
+        }
+        if (q.startsWith("UPDATE static_publish_state SET active_worker_version_id =")) {
+          const [restored, leaseOwner, , target] = values as [string, string, string, string];
+          const row = stateMap.get(target);
+          if (row) {
+            row.active_worker_version_id = restored;
+            if (row.lease_owner === leaseOwner) {
+              row.lease_owner = null;
+              row.lease_expires_at = null;
+            }
+          }
+          return [];
+        }
+        return [];
+      };
+
+      return {
+        sql,
+        runs,
+        stateMap,
+        setMaxRevision: (n: number) => {
+          maxRevisionId = n;
+        },
+        contentRows,
+      };
+    }
+
+    it("enforces cross-runner leases, durable monotonic revisions, idempotent skips, commit & rollback", async () => {
+      const ledger = await import("../scripts/publish-ledger.mjs");
+      const mock = createMockLedgerSql(10);
+      const v1 = "11111111-1111-4111-8111-111111111111";
+      const v2 = "22222222-2222-4222-8222-222222222222";
+
+      // Runner A acquires durable lease and plans rev 10
+      const planA = await ledger.planDurablePublish(mock.sql, {
+        target: "evaluation",
+        gitSha: "aaaa111",
+        runnerId: "gha-runner-1",
+      });
+      expect(planA.action).toBe("publish");
+      expect(planA.currentRevisionId).toBe(10);
+      expect(planA.publishedItems.map((i: { itemId: string }) => i.itemId)).toEqual(["treasury-guard"]);
+      expect(planA.draftItems.map((i: { itemId: string }) => i.itemId)).toEqual(["hidden-draft-exp"]);
+
+      // Concurrent Runner B is blocked fail-closed across separate hosts
+      const planB = await ledger.planDurablePublish(mock.sql, {
+        target: "evaluation",
+        gitSha: "aaaa111",
+        runnerId: "gha-runner-2",
+      });
+      expect(planB.action).toBe("lease_held");
+
+      // Runner A commits rev 10 + v1
+      const commitA = await ledger.commitDurablePublish(mock.sql, {
+        target: "evaluation",
+        leaseOwner: planA.leaseOwner,
+        revisionId: 10,
+        contentSnapshotSha256: planA.contentSnapshotSha256,
+        manifestSha256: "a".repeat(64),
+        workerVersionId: v1,
+        gitSha: "aaaa111",
+        runnerId: "gha-runner-1",
+      });
+      expect(commitA.action).toBe("committed");
+      expect(commitA.activeWorkerVersionId).toBe(v1);
+
+      // Separate Runner C with identical revision/snapshot/sha skips idempotently
+      const planIdem = await ledger.planDurablePublish(mock.sql, {
+        target: "evaluation",
+        gitSha: "aaaa111",
+        runnerId: "gha-runner-3",
+      });
+      expect(planIdem.action).toBe("skip_idempotent");
+
+      // Separate Runner D arriving late with stale requestedRevision=9 is rejected fail-closed
+      const planStale = await ledger.planDurablePublish(mock.sql, {
+        target: "evaluation",
+        requestedRevision: 9,
+        gitSha: "aaaa111",
+        runnerId: "gha-runner-4",
+      });
+      expect(planStale.action).toBe("rejected_stale");
+      expect(planStale.error).toContain("Refusing stale cross-run publish");
+
+      // New content revision 11 advances cleanly and supports verified rollback to v1
+      mock.setMaxRevision(11);
+      const planNext = await ledger.planDurablePublish(mock.sql, {
+        target: "evaluation",
+        gitSha: "aaaa111",
+        runnerId: "gha-runner-5",
+      });
+      expect(planNext.action).toBe("publish");
+      expect(planNext.previousActiveVersionId).toBe(v1);
+
+      const rb = await ledger.recordDurableRollback(mock.sql, {
+        target: "evaluation",
+        leaseOwner: planNext.leaseOwner,
+        restoredVersionId: v1,
+        failedVersionId: v2,
+        revisionId: 11,
+        contentSnapshotSha256: planNext.contentSnapshotSha256,
+        gitSha: "aaaa111",
+        runnerId: "gha-runner-5",
+      });
+      expect(rb.action).toBe("rolled_back");
+      expect(rb.restoredWorkerVersionId).toBe(v1);
+      expect(mock.runs.map((r) => r.action)).toEqual([
+        "published",
+        "skipped_idempotent",
+        "rejected_stale",
+        "rolled_back",
+      ]);
+    });
+  });
+
+  describe("5. Authenticated evaluation edge content verifier (scripts/verify-eval-edge-content.mjs)", () => {
+    it("verifies unauth 401/noindex, auth health, published presence, draft absence, and fails closed on leaked drafts", async () => {
+      const verifier = await import("../scripts/verify-eval-edge-content.mjs");
+      const token = "eval-token-unit-test";
+      let leakDraft = false;
+
+      const mockFetch = async (input: string, init?: RequestInit) => {
+        const u = new URL(input);
+        const h = new Headers(init?.headers || {});
+        const provided = h.get("x-eval-token");
+        const baseHeaders = {
+          "x-robots-tag": "noindex, nofollow",
+          "x-frame-options": "DENY",
+          "cache-control": "no-store",
+        };
+        if (provided !== token) {
+          return new Response("Unauthorized", { status: 401, headers: baseHeaders });
+        }
+        if (u.pathname === "/api/health") {
+          return new Response(
+            JSON.stringify({ persistenceMode: "neon-postgresql", studioStorage: "neon-postgresql" }),
+            { status: 200, headers: { ...baseHeaders, "content-type": "application/json" } }
+          );
+        }
+        if (u.pathname === "/projects/treasury-guard") {
+          return new Response("<html>Treasury Guard</html>", { status: 200, headers: baseHeaders });
+        }
+        if (u.pathname === "/projects/unpublished-secret-proj") {
+          return new Response(leakDraft ? "<html>Unpublished Secret</html>" : "Not Found", {
+            status: leakDraft ? 200 : 404,
+            headers: baseHeaders,
+          });
+        }
+        if (u.pathname === "/projects") {
+          return new Response(
+            leakDraft ? "<html>Treasury Guard Unpublished Secret</html>" : "<html>Treasury Guard</html>",
+            { status: 200, headers: baseHeaders }
+          );
+        }
+        return new Response("<html>OK</html>", { status: 200, headers: baseHeaders });
+      };
+
+      const passRes = await verifier.verifyEvaluationEdgeContent({
+        baseUrl: "https://bvilder-labs-static-api.bvilder-labs.workers.dev",
+        evalToken: token,
+        publishedItems: [{ collection: "projects", itemId: "treasury-guard", title: "Treasury Guard" }],
+        draftItems: [{ collection: "projects", itemId: "unpublished-secret-proj", title: "Unpublished Secret" }],
+        fetchImpl: mockFetch,
+      });
+      expect(passRes.ok).toBe(true);
+      expect(passRes.errors).toEqual([]);
+
+      // Simulate leaked draft -> must fail closed!
+      leakDraft = true;
+      const failRes = await verifier.verifyEvaluationEdgeContent({
+        baseUrl: "https://bvilder-labs-static-api.bvilder-labs.workers.dev",
+        evalToken: token,
+        publishedItems: [{ collection: "projects", itemId: "treasury-guard", title: "Treasury Guard" }],
+        draftItems: [{ collection: "projects", itemId: "unpublished-secret-proj", title: "Unpublished Secret" }],
+        fetchImpl: mockFetch,
+      });
+      expect(failRes.ok).toBe(false);
+      expect(failRes.errors.join("\n")).toContain("Unpublished Secret");
+      expect(failRes.errors.join("\n")).toContain("expected 404, got 200");
+    });
+  });
+
+  describe("6. Protected interactive browser eval-gate unlock + OAuth round-trip (worker/index.ts)", () => {
+    it("serves 401 HTML gate on /studio, unlocks via POST /__eval_unlock cookie, completes real OAuth callback & logout", async () => {
+      const workerMod = await import("../worker/index");
+      const worker = workerMod.default;
+
+      process.env.GITHUB_CLIENT_ID = "eval-client-id";
+      process.env.GITHUB_CLIENT_SECRET = "eval-client-secret";
+      process.env.STUDIO_SESSION_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+      process.env.OWNER_GITHUB_LOGIN = "thebvilder";
+      process.env.NEXT_PUBLIC_SITE_URL = "https://bvilder-labs-static-api.bvilder-labs.workers.dev";
+
+      const env = {
+        EVAL_GATE_ENABLED: "true",
+        EVAL_ACCESS_TOKEN: "super-secret-eval-gate-token",
+        ASSETS: {
+          fetch: async () =>
+            new Response("<html><body>Studio Shell</body></html>", {
+              status: 200,
+              headers: { "content-type": "text/html; charset=utf-8" },
+            }),
+        },
+      };
+
+      const origin = "https://bvilder-labs-static-api.bvilder-labs.workers.dev";
+      const host = "bvilder-labs-static-api.bvilder-labs.workers.dev";
+
+      // 1. Unauthenticated browser GET /studio returns HTTP 401 + noindex + HTML unlock form
+      const gateRes = await worker.fetch(
+        new Request(`${origin}/studio`, { headers: { Accept: "text/html", Host: host } }),
+        env
+      );
+      expect(gateRes.status).toBe(401);
+      expect(gateRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const gateHtml = await gateRes.text();
+      expect(gateHtml).toContain('action="/__eval_unlock"');
+
+      // 2. Wrong token rejected with 401
+      const badUnlock = await worker.fetch(
+        new Request(`${origin}/__eval_unlock`, {
+          method: "POST",
+          headers: {
+            Host: host,
+            Origin: origin,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: "token=wrong-token&next=/studio",
+        }),
+        env
+      );
+      expect(badUnlock.status).toBe(401);
+
+      // 3. Valid token sets HttpOnly Secure SameSite=Lax cookie & redirects 303 to /studio
+      const okUnlock = await worker.fetch(
+        new Request(`${origin}/__eval_unlock`, {
+          method: "POST",
+          headers: {
+            Host: host,
+            Origin: origin,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: `token=${encodeURIComponent(env.EVAL_ACCESS_TOKEN)}&next=/studio`,
+        }),
+        env
+      );
+      expect(okUnlock.status).toBe(303);
+      expect(okUnlock.headers.get("location")).toBe(`${origin}/studio`);
+      const evalSetCookie = okUnlock.headers.get("set-cookie") || "";
+      expect(evalSetCookie).toContain("bvilder_eval_token=");
+      expect(evalSetCookie).toContain("HttpOnly");
+      expect(evalSetCookie).toContain("Secure");
+      expect(evalSetCookie).toContain("SameSite=Lax");
+      const evalCookiePair = evalSetCookie.split(";")[0];
+
+      // 4. With eval cookie, browser initiates GitHub OAuth and receives state cookie
+      const initRes = await worker.fetch(
+        new Request(`${origin}/api/auth/github`, {
+          headers: { Cookie: evalCookiePair },
+        }),
+        env
+      );
+      expect(initRes.status).toBe(302);
+      const ghUrl = new URL(initRes.headers.get("location")!);
+      expect(ghUrl.origin).toBe("https://github.com");
+      expect(ghUrl.searchParams.get("scope")).toBe("read:user");
+      expect(ghUrl.searchParams.get("redirect_uri")).toBe(`${origin}/api/auth/callback`);
+      const state = ghUrl.searchParams.get("state")!;
+      const stateCookiePair = (initRes.headers.get("set-cookie") || "").split(";")[0];
+
+      // 5. GitHub redirects back to /api/auth/callback with authorization code + cookies
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const u = String(input);
+        if (u === "https://github.com/login/oauth/access_token") {
+          return new Response(JSON.stringify({ access_token: "gho_test_exchange_token" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (u === "https://api.github.com/user") {
+          return new Response(JSON.stringify({ login: "thebvilder", name: "BVILDER LABS" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        throw new Error(`Unexpected external fetch: ${u}`);
+      });
+
+      try {
+        const cbRes = await worker.fetch(
+          new Request(`${origin}/api/auth/callback?code=real_auth_code_123&state=${state}`, {
+            headers: { Cookie: `${evalCookiePair}; ${stateCookiePair}` },
+          }),
+          env
+        );
+        expect(cbRes.status).toBe(302);
+        expect(cbRes.headers.get("location")).toBe(`${origin}/studio`);
+        const setCookies = cbRes.headers.getSetCookie ? cbRes.headers.getSetCookie() : [cbRes.headers.get("set-cookie") || ""];
+        const sessionCookieLine = setCookies.find((c) => c.startsWith("bvilder_studio_session="));
+        expect(sessionCookieLine).toBeTruthy();
+        const sessionPair = sessionCookieLine!.split(";")[0];
+
+        // 6. Owner session verified active
+        const sessRes = await worker.fetch(
+          new Request(`${origin}/api/auth/session`, {
+            headers: { Cookie: `${evalCookiePair}; ${sessionPair}` },
+          }),
+          env
+        );
+        expect(sessRes.status).toBe(200);
+        const sessJson = (await sessRes.json()) as { authenticated: boolean; login: string };
+        expect(sessJson.authenticated).toBe(true);
+        expect(sessJson.login).toBe("thebvilder");
+
+        // 7. Logout revokes owner session
+        const logoutRes = await worker.fetch(
+          new Request(`${origin}/api/auth/logout`, {
+            method: "POST",
+            headers: { Host: host, Origin: origin, Cookie: `${evalCookiePair}; ${sessionPair}` },
+          }),
+          env
+        );
+        expect(logoutRes.status).toBe(200);
+        expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
   });
 });

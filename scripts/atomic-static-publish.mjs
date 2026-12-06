@@ -482,6 +482,11 @@ export function atomicStaticPublish({
         STATIC_EXPORT_TARGET: target,
         CLOUDFLARE_PROVENANCE_PATH: stagingProvenancePath,
       };
+      if (strictPublishedContent === true) {
+        buildEnv.STRICT_PUBLISHED_CONTENT = "1";
+      } else if (strictPublishedContent === false) {
+        buildEnv.STRICT_PUBLISHED_CONTENT = "0";
+      }
       if (parsedExplicitWatermark) {
         buildEnv.CLOUDFLARE_PUBLISH_WATERMARK = parsedExplicitWatermark.raw;
       } else {

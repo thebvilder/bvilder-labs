@@ -3,14 +3,19 @@ name: Cloudflare Evaluation Static Republish
 on:
   workflow_dispatch:
     inputs:
-      watermark:
-        description: "Optional monotonic revision watermark (integer sequence or ISO-8601 UTC timestamp)"
+      requested_revision:
+        description: "Optional monotonic Neon studio_content_revisions.id minimum watermark"
         required: false
         default: ""
       reason:
         description: "Optional editorial publish reason"
         required: false
         default: "manual-eval-republish"
+      force:
+        description: "Force rebuild/deploy even when durable revision and snapshot match live"
+        type: boolean
+        required: false
+        default: false
   repository_dispatch:
     types:
       - studio_content_published
@@ -24,15 +29,35 @@ concurrency:
 
 jobs:
   republish-evaluation:
-    name: Atomic Static Rebuild & Deploy (Evaluation Target Only)
+    name: Atomic Static Rebuild & Deploy (Isolated Evaluation Environment Only)
     runs-on: ubuntu-latest
+    environment:
+      name: cloudflare-evaluation
+      url: https://bvilder-labs-static-api.bvilder-labs.workers.dev
     env:
       EVAL_WORKER_URL: https://bvilder-labs-static-api.bvilder-labs.workers.dev
       STATIC_EXPORT_TARGET: evaluation
+      STRICT_PUBLISHED_CONTENT: "1"
       NEXT_PUBLIC_SITE_URL: https://bvilder-labs-static-api.bvilder-labs.workers.dev
     steps:
-      - name: Checkout repository
+      - name: Enforce isolated branch and evaluation-only target policy
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF}" != "refs/heads/infra/cloudflare-static-api" ]; then
+            echo "Refusing evaluation publish from unauthorized ref '${GITHUB_REF}'; only 'refs/heads/infra/cloudflare-static-api' is allowed."
+            exit 1
+          fi
+          PAYLOAD_TARGET="${{ github.event.client_payload.target || 'evaluation' }}"
+          if [ "${PAYLOAD_TARGET}" != "evaluation" ]; then
+            echo "Refusing non-evaluation payload target '${PAYLOAD_TARGET}'."
+            exit 1
+          fi
+          echo "Verified isolated evaluation branch/target policy (${GITHUB_EVENT_NAME} -> infra/cloudflare-static-api)."
+
+      - name: Checkout isolated evaluation branch
         uses: actions/checkout@v4
+        with:
+          ref: infra/cloudflare-static-api
 
       - name: Setup Node.js 22 LTS
         uses: actions/setup-node@v4
@@ -43,49 +68,108 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Capture active evaluation Worker version for automatic rollback
+      - name: Plan durable cross-run publish (lease, monotonic revision, idempotency)
+        id: plan
+        env:
+          DATABASE_URL: ${{ secrets.EVAL_NEON_DATABASE_URL }}
+          REQ_REV: ${{ github.event.client_payload.revision_id || github.event.inputs.requested_revision || '' }}
+          REASON: ${{ github.event.client_payload.reason || github.event.inputs.reason || 'eval-republish' }}
+          FORCE_FLAG: ${{ github.event.inputs.force == true && '--force' || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(plan --target=evaluation --git-sha="${GITHUB_SHA}" --runner-id="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --reason="${REASON}")
+          if [ -n "${REQ_REV}" ]; then
+            ARGS+=("--requested-revision=${REQ_REV}")
+          fi
+          if [ -n "${FORCE_FLAG}" ]; then
+            ARGS+=("${FORCE_FLAG}")
+          fi
+          PLAN_JSON="$(node scripts/publish-ledger.mjs "${ARGS[@]}")"
+          printf '%s\n' "${PLAN_JSON}"
+          node -e '
+            const fs = require("node:fs");
+            const plan = JSON.parse(process.argv[1]);
+            const out = [
+              `action=${plan.action || ""}`,
+              `lease_owner=${plan.leaseOwner || ""}`,
+              `revision_id=${plan.currentRevisionId ?? 0}`,
+              `snapshot_sha=${plan.contentSnapshotSha256 || ""}`,
+              `ledger_prev_version=${plan.previousActiveVersionId || ""}`,
+            ].join("\n") + "\n";
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
+          ' "${PLAN_JSON}"
+
+      - name: Capture and verify active evaluation Worker version for deterministic rollback
         id: prev_version
+        if: steps.plan.outputs.action == 'publish'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LEDGER_PREV_VERSION: ${{ steps.plan.outputs.ledger_prev_version }}
         run: |
           set -euo pipefail
           PREV_ID="$(npx --yes wrangler@4 deployments list --env evaluation --json | node -e '
             const raw = require("node:fs").readFileSync(0, "utf8");
-            try {
-              const parsed = JSON.parse(raw);
-              const list = Array.isArray(parsed) ? parsed : (parsed.deployments || []);
-              const latest = list[list.length - 1] || list[0];
-              const versionId = latest?.versions?.[0]?.version_id || "";
-              if (/^[0-9a-f-]{36}$/i.test(versionId)) process.stdout.write(versionId);
-            } catch {}
+            const parsed = JSON.parse(raw);
+            const list = Array.isArray(parsed) ? parsed : (parsed.deployments || []);
+            if (list.length === 0) {
+              process.exit(0);
+            }
+            const latest = list[list.length - 1] || list[0];
+            const versionId = latest?.versions?.[0]?.version_id || "";
+            if (!/^[0-9a-f-]{36}$/i.test(versionId)) {
+              console.error("Active evaluation deployment found but failed to parse a verified 36-char previous Worker Version ID.");
+              process.exit(1);
+            }
+            process.stdout.write(versionId);
           ')"
+          if [ -n "${LEDGER_PREV_VERSION}" ] && [ -z "${PREV_ID}" ]; then
+            echo "Ledger expects previous version ${LEDGER_PREV_VERSION} but wrangler returned none; failing closed."
+            exit 1
+          fi
           echo "version_id=${PREV_ID}" >> "${GITHUB_OUTPUT}"
-          echo "Captured previous active evaluation version: ${PREV_ID:-none}"
+          echo "Verified previous active evaluation version: ${PREV_ID:-initial-deploy}"
 
-      - name: Atomic static build and stage (evaluation target)
+      - name: Atomic authoritative static build and stage (STRICT_PUBLISHED_CONTENT=1)
+        id: build_eval
+        if: steps.plan.outputs.action == 'publish'
         env:
           DATABASE_URL: ${{ secrets.EVAL_NEON_DATABASE_URL }}
-          CLOUDFLARE_PUBLISH_WATERMARK: ${{ github.event.client_payload.watermark || github.event.inputs.watermark || github.run_number }}
+          STRICT_PUBLISHED_CONTENT: "1"
+          CLOUDFLARE_PUBLISH_WATERMARK: ${{ steps.plan.outputs.revision_id }}
         run: |
           set -euo pipefail
-          node scripts/atomic-static-publish.mjs --target=evaluation
+          node scripts/atomic-static-publish.mjs --target=evaluation --strict=1 --watermark="${CLOUDFLARE_PUBLISH_WATERMARK}"
+          MANIFEST_SHA="$(node -e '
+            const fs = require("node:fs");
+            const prov = JSON.parse(fs.readFileSync(".cloudflare-build/provenance.json", "utf8"));
+            if (prov.strictPublishedContent !== true) {
+              console.error("Expected strictPublishedContent=true in evaluation build provenance.");
+              process.exit(1);
+            }
+            process.stdout.write(prov.manifestSha256);
+          ')"
+          echo "manifest_sha=${MANIFEST_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Verify evaluation target-lock and artifact provenance
+        if: steps.plan.outputs.action == 'publish'
         run: node scripts/verify-deploy-target.mjs --target=evaluation
 
       - name: Enforce client bundle and zero-Zod-leak performance budgets
+        if: steps.plan.outputs.action == 'publish'
         run: npm run check:bundles
 
       - name: Upload immutable evaluation Worker version (0% traffic)
         id: upload_eval
+        if: steps.plan.outputs.action == 'publish'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA:0:7}"
-          UPLOAD_OUT="$(npx --yes wrangler@4 versions upload --env evaluation --message "eval-republish-${SHORT_SHA}")"
+          REV_ID="${{ steps.plan.outputs.revision_id }}"
+          UPLOAD_OUT="$(npx --yes wrangler@4 versions upload --env evaluation --message "eval-republish-r${REV_ID}-${SHORT_SHA}")"
           VERSION_ID="$(printf '%s\n' "${UPLOAD_OUT}" | node -e '
             const text = require("node:fs").readFileSync(0, "utf8");
             const match = text.match(/Worker Version ID:\s*([0-9a-f-]{36})/i);
@@ -100,6 +184,7 @@ jobs:
 
       - name: Atomically deploy uploaded evaluation version (100% traffic)
         id: deploy_eval
+        if: steps.plan.outputs.action == 'publish'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -108,62 +193,85 @@ jobs:
           set -euo pipefail
           npx --yes wrangler@4 versions deploy "${NEW_VERSION_ID}@100" --env evaluation --yes
 
-      - name: Verify fail-closed 401 gate and noindex headers on evaluation edge
+      - name: Verify fail-closed 401 gate AND authenticated live published/draft content
         id: verify_live
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          EVAL_ACCESS_TOKEN: ${{ secrets.EVAL_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
-          node -e '
-            const url = process.env.EVAL_WORKER_URL + "/";
-            (async () => {
-              const res = await fetch(url, { redirect: "manual" });
-              const robots = (res.headers.get("x-robots-tag") || "").toLowerCase();
-              const frame = (res.headers.get("x-frame-options") || "").toUpperCase();
-              const cache = (res.headers.get("cache-control") || "").toLowerCase();
-              if (res.status !== 401) {
-                throw new Error(`Expected fail-closed HTTP 401 on evaluation worker, got ${res.status}`);
-              }
-              if (!robots.includes("noindex") || !robots.includes("nofollow")) {
-                throw new Error(`Expected X-Robots-Tag: noindex, nofollow, got "${robots}"`);
-              }
-              if (frame !== "DENY") {
-                throw new Error(`Expected X-Frame-Options: DENY, got "${frame}"`);
-              }
-              if (!cache.includes("no-store")) {
-                throw new Error(`Expected Cache-Control: no-store, got "${cache}"`);
-              }
-              console.log("Verified fail-closed evaluation edge gate: 401 + X-Robots-Tag: noindex, nofollow");
-            })().catch((err) => {
-              console.error(err.message);
-              process.exit(1);
-            });
-          '
+          node scripts/verify-eval-edge-content.mjs --url="${EVAL_WORKER_URL}"
 
-      - name: Automatic rollback to previous evaluation Worker version on verification failure
+      - name: Commit durable cross-run publish watermark and release lease
+        id: commit_ledger
+        if: steps.plan.outputs.action == 'publish' && steps.verify_live.outcome == 'success'
+        env:
+          DATABASE_URL: ${{ secrets.EVAL_NEON_DATABASE_URL }}
+          REASON: ${{ github.event.client_payload.reason || github.event.inputs.reason || 'eval-republish' }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            commit
+            --target=evaluation
+            --lease-owner="${{ steps.plan.outputs.lease_owner }}"
+            --revision-id="${{ steps.plan.outputs.revision_id }}"
+            --snapshot-sha="${{ steps.plan.outputs.snapshot_sha }}"
+            --manifest-sha="${{ steps.build_eval.outputs.manifest_sha }}"
+            --worker-version-id="${{ steps.upload_eval.outputs.version_id }}"
+            --git-sha="${GITHUB_SHA}"
+            --runner-id="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            --reason="${REASON}"
+          )
+          if [ -n "${{ steps.prev_version.outputs.version_id }}" ]; then
+            ARGS+=("--previous-worker-version-id=${{ steps.prev_version.outputs.version_id }}")
+          fi
+          node scripts/publish-ledger.mjs "${ARGS[@]}"
+
+      - name: Automatic rollback to verified previous evaluation Worker version on failure
+        id: rollback_eval
         if: failure() && steps.deploy_eval.outcome == 'success'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.EVAL_NEON_DATABASE_URL }}
+          EVAL_ACCESS_TOKEN: ${{ secrets.EVAL_ACCESS_TOKEN }}
           PREV_VERSION_ID: ${{ steps.prev_version.outputs.version_id }}
+          FAILED_VERSION_ID: ${{ steps.upload_eval.outputs.version_id }}
         run: |
           set -euo pipefail
           if [ -n "${PREV_VERSION_ID}" ]; then
-            echo "Rolling back evaluation Worker to previous version ${PREV_VERSION_ID}..."
+            echo "Rolling back evaluation Worker to verified previous version ${PREV_VERSION_ID}..."
             npx --yes wrangler@4 versions deploy "${PREV_VERSION_ID}@100" --env evaluation --yes
           else
-            echo "Rolling back evaluation Worker via wrangler rollback..."
+            echo "No verified previous version ID recorded; running wrangler rollback --env evaluation..."
             npx --yes wrangler@4 rollback --env evaluation --yes
           fi
-          node -e '
-            const url = process.env.EVAL_WORKER_URL + "/";
-            (async () => {
-              const res = await fetch(url, { redirect: "manual" });
-              const robots = (res.headers.get("x-robots-tag") || "").toLowerCase();
-              if (res.status !== 401 || !robots.includes("noindex") || !robots.includes("nofollow")) {
-                throw new Error(`Post-rollback verification failed: status=${res.status}, x-robots-tag="${robots}"`);
-              }
-              console.log("Post-rollback fail-closed evaluation verification succeeded.");
-            })().catch((err) => {
-              console.error(err.message);
-              process.exit(1);
-            });
-          '
+          node scripts/verify-eval-edge-content.mjs --url="${EVAL_WORKER_URL}" --no-plan
+          if [ -n "${PREV_VERSION_ID}" ]; then
+            node scripts/publish-ledger.mjs rollback \
+              --target=evaluation \
+              --lease-owner="${{ steps.plan.outputs.lease_owner }}" \
+              --restored-version-id="${PREV_VERSION_ID}" \
+              --failed-version-id="${FAILED_VERSION_ID}" \
+              --revision-id="${{ steps.plan.outputs.revision_id }}" \
+              --snapshot-sha="${{ steps.plan.outputs.snapshot_sha }}" \
+              --git-sha="${GITHUB_SHA}" \
+              --runner-id="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+              --reason="Post-deploy authenticated content verification failed; rolled back to previous verified version."
+          fi
+
+      - name: Release durable cross-runner lease on pre-deploy failure
+        if: always() && steps.plan.outputs.lease_owner != '' && steps.commit_ledger.outcome != 'success' && steps.rollback_eval.outcome != 'success'
+        env:
+          DATABASE_URL: ${{ secrets.EVAL_NEON_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          node scripts/publish-ledger.mjs release \
+            --target=evaluation \
+            --lease-owner="${{ steps.plan.outputs.lease_owner }}" \
+            --record-failure \
+            --revision-id="${{ steps.plan.outputs.revision_id }}" \
+            --snapshot-sha="${{ steps.plan.outputs.snapshot_sha }}" \
+            --git-sha="${GITHUB_SHA}" \
+            --runner-id="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --reason="Workflow aborted before commit; durable lease released."

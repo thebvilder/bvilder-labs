@@ -53,3 +53,18 @@ GRANT USAGE, SELECT ON SEQUENCE studio_content_revisions_id_seq TO bvilder_app_r
 
 -- 4. Schema migrations ledger: read-only visibility
 GRANT SELECT ON TABLE schema_migrations TO bvilder_app_runtime;
+
+-- 5. Durable cross-run static publish ledger (if migration 003 applied):
+--    static_publish_state: SELECT, INSERT, UPDATE only (NO DELETE)
+--    static_publish_runs: strictly append-only (SELECT + INSERT ONLY — NO UPDATE, NO DELETE)
+DO $$
+BEGIN
+  IF to_regclass('public.static_publish_state') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE static_publish_state TO bvilder_app_runtime;
+  END IF;
+  IF to_regclass('public.static_publish_runs') IS NOT NULL THEN
+    GRANT SELECT, INSERT ON TABLE static_publish_runs TO bvilder_app_runtime;
+    GRANT USAGE, SELECT ON SEQUENCE static_publish_runs_id_seq TO bvilder_app_runtime;
+  END IF;
+END
+$$;

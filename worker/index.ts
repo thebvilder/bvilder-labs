@@ -170,23 +170,193 @@ function getOwnerSessionFromRequest(request: Request): SessionPayload | null {
   return session;
 }
 
-function checkEvaluationGate(request: Request, env: WorkerEnv): Response | null {
+function sanitizeEvalNextPath(raw: string | null | undefined): string {
+  if (!raw || typeof raw !== "string") return "/studio";
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\r") || trimmed.includes("\n")) {
+    return "/studio";
+  }
+  return trimmed;
+}
+
+function renderEvalGateHtml(nextPath: string, invalidAttempt = false): string {
+  const safeNext = sanitizeEvalNextPath(nextPath)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const errorNotice = invalidAttempt
+    ? '<p style="color:#f87171;font-size:13px;margin:0 0 14px;">Invalid evaluation token. Access denied.</p>'
+    : "";
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>BVILDER LABS — Protected Evaluation Preview</title>
+</head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0b0e;color:#f3f4f6;font-family:system-ui,-apple-system,sans-serif;padding:24px;">
+  <main style="width:100%;max-width:420px;border:1px solid #23262f;background:#111319;padding:28px;border-radius:10px;">
+    <p style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#9ca3af;margin:0 0 8px;">BVILDER LABS · Isolated Evaluation</p>
+    <h1 style="font-size:18px;font-weight:600;margin:0 0 10px;">Protected Preview Gate</h1>
+    <p style="font-size:13px;line-height:1.5;color:#9ca3af;margin:0 0 18px;">Enter the evaluation access token to unlock this browser session (sets an HttpOnly Secure SameSite=Lax cookie so GitHub OAuth callbacks stay gated).</p>
+    ${errorNotice}
+    <form method="POST" action="/__eval_unlock" style="display:flex;flex-direction:column;gap:12px;">
+      <input type="hidden" name="next" value="${safeNext}" />
+      <label for="eval-token" style="font-size:12px;color:#d1d5db;">Evaluation Access Token</label>
+      <input id="eval-token" name="token" type="password" autocomplete="off" required style="padding:10px 12px;border-radius:6px;border:1px solid #2e3340;background:#0a0b0e;color:#f9fafb;font-size:14px;" />
+      <button type="submit" style="padding:10px 14px;border-radius:6px;border:none;background:#f3f4f6;color:#0a0b0e;font-weight:600;font-size:13px;cursor:pointer;">Unlock Evaluation Session</button>
+    </form>
+  </main>
+</body>
+</html>`;
+}
+
+function extractBearerToken(request: Request): string {
+  const auth = request.headers.get("authorization") || "";
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
+  }
+  return "";
+}
+
+async function checkEvaluationGate(request: Request, env: WorkerEnv): Promise<Response | null> {
   if (env.EVAL_GATE_ENABLED !== "true") return null;
 
+  const url = new URL(request.url);
+  const method = request.method.toUpperCase();
   const expected = env.EVAL_ACCESS_TOKEN?.trim();
-  const headerToken = request.headers.get("x-eval-token")?.trim() || "";
-  const cookieToken = parseCookies(request)[EVAL_COOKIE] || "";
-  const provided = headerToken || cookieToken;
 
-  if (!expected || !provided || !safeCompare(provided, expected)) {
+  // Allow explicit session lock (clears eval cookie)
+  if (url.pathname === "/__eval_lock" && method === "POST") {
+    if (!verifySameOrigin(request)) {
+      return withSecurityHeaders(jsonResponse({ error: "Invalid request origin." }, 403), true);
+    }
     return withSecurityHeaders(
-      new Response("Unauthorized — Protected Cloudflare Evaluation Preview", {
-        status: 401,
+      jsonResponse({ ok: true, locked: true }, 200, {}, [
+        serializeCookie(EVAL_COOKIE, "", 0),
+      ]),
+      true
+    );
+  }
+
+  // Protected browser unlock endpoint: validates EVAL_ACCESS_TOKEN via POST body,
+  // sets HttpOnly Secure SameSite=Lax cookie, and redirects to safe relative path
+  // so interactive GitHub OAuth redirects back to /api/auth/callback remain gated.
+  if (url.pathname === "/__eval_unlock" && method === "POST") {
+    if (!verifySameOrigin(request)) {
+      return withSecurityHeaders(
+        new Response("Forbidden — Invalid request origin.", {
+          status: 403,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+        }),
+        true
+      );
+    }
+
+    const clientKey = getClientKey(request);
+    const limit = checkRateLimit("eval-unlock", clientKey, 10, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return withSecurityHeaders(
+        new Response("Too many evaluation unlock attempts.", {
+          status: 429,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Retry-After": String(limit.retryAfterSeconds),
+          },
+        }),
+        true
+      );
+    }
+
+    let submittedToken = "";
+    let nextPath = "/studio";
+    const contentType = (request.headers.get("content-type") || "").toLowerCase();
+    try {
+      if (contentType.includes("application/json")) {
+        const body = (await request.json()) as { token?: unknown; next?: unknown };
+        if (typeof body.token === "string") submittedToken = body.token.trim();
+        if (typeof body.next === "string") nextPath = sanitizeEvalNextPath(body.next);
+      } else {
+        const rawForm = await request.text();
+        const params = new URLSearchParams(rawForm);
+        submittedToken = (params.get("token") || "").trim();
+        nextPath = sanitizeEvalNextPath(params.get("next"));
+      }
+    } catch {
+      submittedToken = "";
+    }
+
+    if (!expected || !submittedToken || !safeCompare(submittedToken, expected)) {
+      auditLog("eval_gate.unlock_rejected", { clientKey });
+      const wantsHtml = (request.headers.get("accept") || "").includes("text/html");
+      return withSecurityHeaders(
+        new Response(
+          wantsHtml
+            ? renderEvalGateHtml(nextPath, true)
+            : "Unauthorized — Protected Cloudflare Evaluation Preview",
+          {
+            status: 401,
+            headers: {
+              "Content-Type": wantsHtml
+                ? "text/html; charset=utf-8"
+                : "text/plain; charset=utf-8",
+              "Cache-Control": "no-store",
+            },
+          }
+        ),
+        true
+      );
+    }
+
+    auditLog("eval_gate.unlock_succeeded", { clientKey, nextPath });
+    const evalCookie = serializeCookie(EVAL_COOKIE, expected, 8 * 60 * 60);
+    if (contentType.includes("application/json")) {
+      return withSecurityHeaders(
+        jsonResponse({ ok: true, next: nextPath }, 200, {}, [evalCookie]),
+        true
+      );
+    }
+    return withSecurityHeaders(
+      new Response(null, {
+        status: 303,
         headers: {
-          "Content-Type": "text/plain; charset=utf-8",
+          Location: `${url.origin}${nextPath}`,
           "Cache-Control": "no-store",
+          "Set-Cookie": evalCookie,
         },
       }),
+      true
+    );
+  }
+
+  const headerToken = request.headers.get("x-eval-token")?.trim() || "";
+  const bearerToken = extractBearerToken(request);
+  const cookieToken = parseCookies(request)[EVAL_COOKIE] || "";
+  const provided = headerToken || bearerToken || cookieToken;
+
+  if (!expected || !provided || !safeCompare(provided, expected)) {
+    const wantsHtml =
+      method === "GET" &&
+      !url.pathname.startsWith("/api/") &&
+      (request.headers.get("accept") || "").includes("text/html");
+    return withSecurityHeaders(
+      new Response(
+        wantsHtml
+          ? renderEvalGateHtml(url.pathname + url.search, false)
+          : "Unauthorized — Protected Cloudflare Evaluation Preview",
+        {
+          status: 401,
+          headers: {
+            "Content-Type": wantsHtml
+              ? "text/html; charset=utf-8"
+              : "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+        }
+      ),
       true
     );
   }
@@ -648,7 +818,7 @@ async function handleApi(request: Request): Promise<Response> {
 const worker = {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const isEval = env.EVAL_GATE_ENABLED === "true";
-    const blocked = checkEvaluationGate(request, env);
+    const blocked = await checkEvaluationGate(request, env);
     if (blocked) return blocked;
 
     const url = new URL(request.url);

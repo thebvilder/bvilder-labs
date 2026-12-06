@@ -17,10 +17,29 @@ if (!VALID_TARGETS.includes(target)) {
   );
   process.exit(1);
 }
-if (target === "production" && !process.env.DATABASE_URL?.trim()) {
+const requestedStrict =
+  process.env.STRICT_PUBLISHED_CONTENT === "1" ||
+  process.env.STRICT_PUBLISHED_CONTENT?.toLowerCase() === "true";
+
+if (target === "production" && process.env.STRICT_PUBLISHED_CONTENT === "0") {
   console.error(
-    "Production export requires authoritative database (DATABASE_URL must be set when STATIC_EXPORT_TARGET=production)."
+    "Production export forbids STRICT_PUBLISHED_CONTENT=0; authoritative Neon content is mandatory."
   );
+  process.exit(1);
+}
+
+const strictPublishedContent = target === "production" || requestedStrict;
+
+if (strictPublishedContent && !process.env.DATABASE_URL?.trim()) {
+  if (target === "production") {
+    console.error(
+      "Production export requires authoritative database (DATABASE_URL must be set when STATIC_EXPORT_TARGET=production)."
+    );
+  } else {
+    console.error(
+      `Authoritative strict static export (target='${target}', STRICT_PUBLISHED_CONTENT=1) requires DATABASE_URL.`
+    );
+  }
   process.exit(1);
 }
 
@@ -64,8 +83,6 @@ try {
 } catch {
   // Ignore if node_modules stat fails; next build will report appropriately.
 }
-
-const strictPublishedContent = target === "production";
 
 // Temporarily stage Next.js API route handlers (and tests importing them) aside
 // during `output: "export"` because Cloudflare Workers handles `/api/*` via `worker/index.ts`.
