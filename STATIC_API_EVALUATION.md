@@ -2,24 +2,38 @@
 
 **Branch:** `infra/cloudflare-static-api`  
 **Evaluation URL:** `https://bvilder-labs-static-api.bvilder-labs.workers.dev` (fail-closed `401` + `X-Robots-Tag: noindex, nofollow`)  
-**Active Evaluation Version ID:** `258b8c54-4f81-41b1-8204-962efbfe3835` (initial baseline `85b85755-745e-4779-ab38-142be1d764ac`; rollback verification candidate `14b8ec44-2741-4c4d-91cb-009f74ade716`)  
+**Active Evaluation Version ID:** `ff887b28-60a8-46e6-a3e1-f22c0ec291a2` (Section 3A/3C optimized build at `fbbf00f`; prior authenticated baseline `258b8c54-4f81-41b1-8204-962efbfe3835`; initial baseline `85b85755-745e-4779-ab38-142be1d764ac`; rollback verification candidate `14b8ec44-2741-4c4d-91cb-009f74ade716`)  
 **Production Worker (`bvilder-labs`):** Not created (`wrangler deployments list --name bvilder-labs` -> `code: 10007`)  
 **Cost:** `\$0/mo` (Cloudflare Workers Free — commercial use permitted)  
-**Verdict:** **GO (Zero-Cost Cloudflare Workers Free Viable, with P1 Zod-caching optimization noted for owner-only `GET /api/studio/content`)**
+**Verdict:** **GO (Zero-Cost Cloudflare Workers Free Viable — Section 3A owner dashboard optimization closed live: `GET /api/studio/content` `3–9 ms`, `0/7 > 10 ms`)**
 
 ---
 
 ## 1. Live Comparison Against Full-SSR Adapters
 
-| Metric | OpenNext (`4fc1209`) | `vinext@1.4.7` (`e3a5d81`) | **Static + Pure API Worker (`85b85755` / `258b8c54`)** |
+| Metric | OpenNext (`4fc1209`) | `vinext@1.4.7` (`e3a5d81`) | **Static + Pure API Worker (`ff887b28` / `258b8c54`)** |
 | --- | --- | --- | --- |
-| Gzipped Worker Size | `2,156.57 KiB` | `1,559.55 KiB` | **`207.63 KiB` (`1,101.71 KiB` raw; -90.4% vs OpenNext)** |
-| Worker Startup Time | `210 ms` | `44 ms` | **`47–50 ms`** |
-| Live Edge CPU Median (`wrangler tail`) | `189 ms` | `34 ms` | **`0 ms` (authenticated Neon + OAuth suite)** / `1 ms` (unconfigured baseline) |
-| Live Edge CPU Max (`wrangler tail`) | `458 ms` | `715 ms` (OG WASM) | **`3 ms` public/contact API** (`20 ms` owner-only `GET /api/studio/content`, `outcome: ok`) |
+| Gzipped Worker Size | `2,156.57 KiB` | `1,559.55 KiB` | **`212.17 KiB` (`1,124.74 KiB` raw; -90.2% vs OpenNext)** |
+| Worker Startup Time | `210 ms` | `44 ms` | **`46 ms`** |
+| Live Edge CPU Median (`wrangler tail`) | `189 ms` | `34 ms` | **`0 ms` public/auth** \| **`4 ms` authenticated Studio suite** |
+| Live Edge CPU Max (`wrangler tail`) | `458 ms` | `715 ms` (OG WASM) | **`3 ms` public/contact API** \| **`9 ms` `GET /api/studio/content` (`0/7 > 10 ms`)** \| **`12 ms` cold first-write `PUT` (`outcome: ok`)** |
 | Public Route Invocations Exceeding `10 ms` Free Limit | `15/17` | `22/25` | **`0/11`** (public static, health, OAuth, and Neon `POST /api/contact`) |
 | Production Static Route Worker CPU | `17–458 ms` | `14–74 ms` | **`0 ms`** (`run_worker_first: ["/api/*"]`) |
 | Workers Free (`\$0/mo`) Verdict | NO-GO | NO-GO | **GO** |
+
+---
+
+## 1A. Post-Optimization Authenticated Studio Edge Benchmark (`ff887b28`, Commit `fbbf00f`)
+
+After caching immutable deep-frozen `BUNDLED_GIT_BASELINE` at module scope and introducing schema-equivalent fast read validators (`parseProjectFast`, etc., preserving strict Zod `.parse()` on all writes and `STRICT_PUBLISHED_CONTENT=1` fail-closed DB guarantees), live `wrangler tail --env evaluation --format json` telemetry against `bvilder-labs-static-api` Version `ff887b28-60a8-46e6-a3e1-f22c0ec291a2` (`27` probes sent, `0` failed probes, `21` captured tail events, `0` exceptions or HTTP 1102 errors) measured:
+
+- **All Routes (`21` samples):** `min 0 ms`, **median `4 ms`**, **P95 `9 ms`**, `max 12 ms`, `> 10 ms: 1/21`.
+- **Authenticated `/api/studio/*` (`16` samples):** `min 2 ms`, **median `4 ms`**, `P95 12 ms`, `max 12 ms`, `> 10 ms: 1/16`.
+- **`GET /api/studio/content` (`7` samples, incl. cold #1):** **`[9, 5, 5, 5, 3, 4, 6] ms` -> `0/7 > 10 ms`** (reduced from `10–20 ms` on `258b8c54`).
+- **Warm Studio Writes & Revisions:** `PUT` `[4, 7, 2, 5 (409), 3, 3] ms`, `DELETE` `3 ms`, `GET /api/studio/revisions` `2 ms` -> **`0/8 > 10 ms`**. Only the very first cold-isolate Zod write compilation (`PUT` #1) reached `12 ms` (`outcome: "ok"`, `wall: 414 ms`).
+- **Monotonic Watermark & Lockfile Publish Gate Verified Live:** `node scripts/atomic-static-publish.mjs --target=evaluation --watermark=100` produced `manifestSha256: 30f9d4271ca2b3b5a26b0e2d8bdcc2889cc3965247358b8499549bc4ce0d964e`; subsequent `--watermark=99` was rejected fail-closed (`exit 1`).
+
+See [`docs/BVILDER_LABS_RELEASE_PACKAGE.md`](docs/BVILDER_LABS_RELEASE_PACKAGE.md) for the consolidated release package, automated `.github/workflows/cloudflare-eval-republish.yml` architecture, DNS cutover/rollback checklist, and Cloudflare Email Routing readiness checklist.
 
 ---
 
@@ -90,13 +104,13 @@ Captured live against `https://bvilder-labs-static-api.bvilder-labs.workers.dev`
 ## 4. Verified Security & Architecture Properties
 
 - **23/23 live route checks passed:** Unauthenticated `/` returns `401` + `X-Robots-Tag: noindex, nofollow`; all 18 public static routes + static OG PNGs (`Content-Type: image/png`) + `robots.txt` + `sitemap.xml` + `/studio` shell return `200` with strict `CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `COOP`, and `CORP`.
-- **Test Suite & Static Checks:** `75/75` Vitest passing, `0` TS errors; full client-side Three.js/WebGL adaptive rendering preserved unchanged in exported static chunks.
+- **Test Suite & Static Checks:** `85/85` Vitest passing across 10 test suites, `0` TS errors, `0` ESLint warnings, `0` bundle-budget violations; full client-side Three.js/WebGL adaptive rendering preserved unchanged in exported static chunks.
 - **Neon Persistence & OAuth Parity:** `worker/index.ts` verified live end-to-end against isolated `cloudflare-eval-iso` Neon PostgreSQL and live GitHub OAuth credentials (`oauthConfigured: true`, CSRF state cookie + mismatch rejection, owner HMAC session `thebvilder`, `POST /api/auth/logout` cookie clearing, `POST /api/contact` `201` persistence, and full Studio transactional CRUD: create v1 -> `409` conflict -> publish v2 -> unpublish v3 -> 3 revisions -> draft-only delete -> 14-item baseline restored).
 - **P0 Release Hardening Verified (`docs/CLOUDFLARE_RELEASE_HARDENING.md`):**
   - Separated production Worker (`bvilder-labs`, `workers_dev: false`, `preview_urls: false`, not yet created) from evaluation Worker (`bvilder-labs-static-api`, `workers_dev: true`, `preview_urls: false`, `EVAL_GATE_ENABLED: "true"`).
   - Enforced authoritative Neon DB mode (`STRICT_PUBLISHED_CONTENT=1`) for production static exports and forbade `--source-dir` bypasses in `atomic-static-publish.mjs`.
-  - Verified local out-of-band provenance + atomic swap/rollback AND live Cloudflare Workers Versions upload/deploy/rollback on `--env evaluation`.
+  - Verified local out-of-band provenance + lockfile + monotonic watermark + atomic swap/rollback AND live Cloudflare Workers Versions upload/deploy/rollback on `--env evaluation`.
 - **Remaining Pre-Cutover Items (`bvilderlabs.com`):**
-  1. *(Recommended P1)* Cache parsed immutable `BUNDLED_GIT_BASELINE` in `getStudioCollections()` to bring owner-only `GET /api/studio/content` CPU time from `10–20 ms` safely below `10 ms`.
-  2. Enable post-publish GitHub Actions static rebuild workflow for automated production asset refreshes.
-  3. Await explicit founder approval before creating production Worker `bvilder-labs` or touching `bvilderlabs.com` DNS.
+  1. Founder completes the single interactive browser GitHub OAuth consent click on `https://bvilder-labs-static-api.bvilder-labs.workers.dev/studio` (preserving `EVAL_GATE_ENABLED=true`; `github.com` is host-blocked in automated browsers).
+  2. Configure GitHub Actions repository secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `EVAL_NEON_DATABASE_URL`) to enable remote triggers of `.github/workflows/cloudflare-eval-republish.yml`.
+  3. Await explicit founder approval before creating production Worker `bvilder-labs`, merging `infra/cloudflare-static-api` to `main`, or touching `bvilderlabs.com` DNS.

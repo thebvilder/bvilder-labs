@@ -10,12 +10,12 @@
 | Field | Value |
 | --- | --- |
 | **Candidate Branch** | `infra/cloudflare-static-api` |
-| **Candidate Commit SHA** | `<!-- STAMP_POST_DEPLOY: FINAL_COMMIT_SHA -->` *(to be stamped after post-deploy live telemetry verification)* |
-| **Architecture** | Next.js 16 Static Export (`./out`, `0 ms` Worker CPU on public routes) + Lightweight Pure-Fetch Cloudflare Worker API (`worker/index.ts`, `~208 KiB` gzipped) + Neon PostgreSQL |
+| **Deployed Candidate Code SHA** | `fbbf00f338dcabc573f71d483e0e1fd776fe3449` *(live evaluation Worker Version `ff887b28-60a8-46e6-a3e1-f22c0ec291a2`; followed by release-evidence stamp commit)* |
+| **Architecture** | Next.js 16 Static Export (`./out`, `0 ms` Worker CPU on public routes) + Lightweight Pure-Fetch Cloudflare Worker API (`worker/index.ts`, `212.17 KiB` gzipped / `1,124.74 KiB` raw, `46 ms` startup) + Neon PostgreSQL |
 | **Evaluation Worker URL** | `https://bvilder-labs-static-api.bvilder-labs.workers.dev` (`EVAL_GATE_ENABLED=true`, fail-closed `401` + `X-Robots-Tag: noindex, nofollow`) |
 | **Production Worker (`bvilder-labs`)** | Not created (`workers_dev: false`, `preview_urls: false`, `run_worker_first: ["/api/*"]`, `STRICT_PUBLISHED_CONTENT=1`) |
 | **Local CI Gates** | `typecheck` (0 errors), `validate:content` (14/14 valid), `lint` (0 warnings), `vitest` (`85/85` passing across 10 test suites), `next build --webpack` (31/31 routes), `check:bundles` (0 violations, 0 Zod browser leak) |
-| **Post-Deploy Live Telemetry Stamp** | `<!-- STAMP_POST_DEPLOY: WORKER_VERSION_ID | LIVE_EDGE_CPU_SUMMARY | AUTO_PUBLISH_VERIFICATION -->` |
+| **Post-Deploy Live Telemetry Stamp** | Version `ff887b28-60a8-46e6-a3e1-f22c0ec291a2` (`manifestSha256: 30f9d427...0d964e`, watermark `100`, stale `99` rejected fail-closed) \| Edge CPU (`21` samples): median `4 ms`, P95 `9 ms`, max `12 ms` (`0/7 > 10 ms` on `GET /api/studio/content`: `[9,5,5,5,3,4,6] ms`; `1/21 > 10 ms` cold first-write Zod compile `PUT` `12 ms`, `outcome: "ok"`, `0` HTTP 1102 errors) |
 | **Recurring Infrastructure Cost** | **`\$0.00 / month`** (Cloudflare Workers Free + Neon Free + Cloudflare Email Routing Free + GitHub Actions Free) |
 
 ---
@@ -58,16 +58,18 @@ Implemented optimizations in `src/lib/content-schema.ts`, `src/lib/content.ts`, 
 
 #### Live Cloudflare Edge Telemetry (`wrangler tail --env evaluation`, isolated `cloudflare-eval-iso` Neon branch)
 
-| Route / Operation | Pre-Optimization (`258b8c54`) | Post-Optimization (`<!-- STAMP_POST_DEPLOY: VERSION_ID -->`) | Free-Tier `10 ms` Status |
+Captured across `27` live probes (`0` failed probes, `21` matched `wrangler tail --env evaluation --format json` events, `0` Worker exceptions or HTTP 1102 limit errors) against Version `ff887b28-60a8-46e6-a3e1-f22c0ec291a2`. All-routes aggregate: `min 0 ms`, **median `4 ms`**, **P95 `9 ms`**, `max 12 ms`, `> 10 ms: 1/21`. Authenticated `/api/studio/*` aggregate (`16` samples): `min 2 ms`, **median `4 ms`**, `P95 12 ms`, `max 12 ms`, `> 10 ms: 1/16`. *(Bounded evaluation sample; not a universal guarantee across arbitrary future payloads.)*
+
+| Route / Operation | Pre-Optimization (`258b8c54`) | Post-Optimization (`ff887b28`) | Free-Tier `10 ms` Status |
 | --- | --- | --- | --- |
-| Public static routes (`/`, `/projects`, `/studio`) | `0 ms` (`0 ms` prod via `run_worker_first: ["/api/*"]`) | `<!-- STAMP_POST_DEPLOY: STATIC_CPU -->` | PASS (`0 ms` prod) |
-| `GET /api/health` | `0 ms` | `<!-- STAMP_POST_DEPLOY: HEALTH_CPU -->` | PASS |
-| `GET /api/auth/session` / `github` / `callback` / `logout` | `0 ms` | `<!-- STAMP_POST_DEPLOY: AUTH_CPU -->` | PASS |
-| `POST /api/contact` (`201` Neon insert) | `3 ms` | `<!-- STAMP_POST_DEPLOY: CONTACT_CPU -->` | PASS |
-| `GET /api/studio/content` (auth owner, 14 Neon rows) | `10–20 ms` | `<!-- STAMP_POST_DEPLOY: STUDIO_GET_CPU -->` | `<!-- STAMP_POST_DEPLOY: STUDIO_GET_STATUS -->` |
-| `PUT /api/studio/content` (create / publish / unpublish) | `2–11 ms` | `<!-- STAMP_POST_DEPLOY: STUDIO_PUT_CPU -->` | `<!-- STAMP_POST_DEPLOY: STUDIO_PUT_STATUS -->` |
-| `DELETE /api/studio/content` (draft-only delete) | `3 ms` | `<!-- STAMP_POST_DEPLOY: STUDIO_DELETE_CPU -->` | PASS |
-| `GET /api/studio/revisions` | `2 ms` | `<!-- STAMP_POST_DEPLOY: STUDIO_REV_CPU -->` | PASS |
+| Public static routes (`/`, `/projects`, `/studio`) | `0 ms` (`0 ms` prod via `run_worker_first: ["/api/*"]`) | `0 ms` (`0 ms` prod via `run_worker_first: ["/api/*"]`) | PASS (`0/5 > 10 ms`) |
+| `GET /api/health` | `0 ms` | `0 ms` | PASS |
+| `GET /api/auth/session` / `github` / `callback` / `logout` | `0 ms` | `0 ms` | PASS |
+| `POST /api/contact` (`201` Neon insert) | `3 ms` | `3 ms` *(verified on `258b8c54`; handler unchanged)* | PASS |
+| `GET /api/studio/content` (auth owner, 14 Neon rows) | `10–20 ms` | **`3–9 ms`** (`[9, 5, 5, 5, 3, 4, 6] ms`, incl. cold #1; median `5 ms`) | **PASS (`0/7 > 10 ms`)** |
+| `PUT /api/studio/content` (create / update / `409` / publish / unpublish) | `2–11 ms` | Warm **`2–7 ms`** (`[4, 7, 2, 5, 3, 3] ms`); cold #1 Zod compile `12 ms` (`outcome: "ok"`) | **PASS warm (`0/6 > 10 ms`)**; `1/7` cold burst (`12 ms`, `outcome: "ok"`) |
+| `DELETE /api/studio/content` (draft-only delete) | `3 ms` | `3 ms` (`wall: 183 ms`) | PASS |
+| `GET /api/studio/revisions` | `2 ms` | `2 ms` | PASS |
 
 ---
 
@@ -86,8 +88,9 @@ Implemented optimizations in `src/lib/content-schema.ts`, `src/lib/content.ts`, 
 
 ### 3.2 Interactive Browser Consent Verification Status
 
-- **Status:** **Pending founder interactive browser sign-in** (GitHub interactive OAuth consent + 2FA cannot and should not be automated headlessly).
-- **Pre-Cutover Action:** Before flipping `bvilderlabs.com` DNS (or immediately after binding the production GitHub OAuth App callback `https://bvilderlabs.com/api/auth/callback`), the founder (`@thebvilder`) opens `/studio`, completes one live GitHub OAuth consent flow, confirms redirect to `/studio` with authenticated Editorial Desk controls, and verifies logout clears the session.
+- **Status:** **Pending single founder interactive browser click** (`https://github.com` is a host-protected auth origin blocked from automated browser control; `EVAL_GATE_ENABLED=true` is intentionally preserved and never weakened).
+- **Isolated Preview Flow Ready:** All five isolated preview secrets (`DATABASE_URL`, `EVAL_ACCESS_TOKEN`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `STUDIO_SESSION_SECRET`) are deployed exclusively on `bvilder-labs-static-api`, and live server-side redirect (`scope=read:user`, exact preview callback `https://bvilder-labs-static-api.bvilder-labs.workers.dev/api/auth/callback`), CSRF `bvilder_oauth_state` validation, `access_denied` handling, non-owner rejection, `@thebvilder` HMAC session persistence, and `POST /api/auth/logout` cookie clearing are verified.
+- **Founder Action Required:** Authenticate through the evaluation gate (`EVAL_ACCESS_TOKEN`) in a founder browser, open `https://bvilder-labs-static-api.bvilder-labs.workers.dev/studio`, click **Sign in with GitHub** (`@thebvilder`), approve the `read:user` consent prompt, confirm redirect back to `/studio` with Editorial Desk controls active, and click **Logout**. Repeat once on `https://bvilderlabs.com/studio` after approved production cutover.
 
 ---
 

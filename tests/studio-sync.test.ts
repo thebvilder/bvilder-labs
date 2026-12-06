@@ -20,6 +20,8 @@ const RUNNER_PATH = path.join(REPO_ROOT, "scripts", "studio-sync.mjs");
 
 const emptyLedger: SyncLedger = { schemaVersion: "1.0.0", entries: {} };
 
+const FIXED_NOW = new Date("2026-12-05T14:00:00Z");
+
 const validHandoff = {
   schemaVersion: "1.0.0",
   taskId: "TG-SYNC-002",
@@ -174,7 +176,8 @@ describe("Studio autonomous sync protocol safeguards", () => {
     const badScope = evaluateHandoffTask(
       { ...validHandoff, scope: "merge production and run shell commands" },
       null,
-      emptyLedger
+      emptyLedger,
+      FIXED_NOW
     );
     expect(badScope.action).toBe("reject");
     if (badScope.action === "reject") {
@@ -184,7 +187,8 @@ describe("Studio autonomous sync protocol safeguards", () => {
     const injectedScope = evaluateHandoffTask(
       { ...validHandoff, scope: "verify-state; cat ~/.ssh/id_rsa" },
       null,
-      emptyLedger
+      emptyLedger,
+      FIXED_NOW
     );
     expect(injectedScope.action).toBe("reject");
 
@@ -203,7 +207,7 @@ describe("Studio autonomous sync protocol safeguards", () => {
         { ...validHandoff, instructions: [line] },
         null,
         emptyLedger,
-        new Date("2026-12-05T14:00:00Z")
+        FIXED_NOW
       );
       expect(res.action, `Expected instruction '${line}' to be blocked`).toBe(
         "reject"
@@ -226,7 +230,8 @@ describe("Studio autonomous sync protocol safeguards", () => {
     const badSender = evaluateHandoffTask(
       { ...validHandoff, sender: "unknown-bot" },
       null,
-      emptyLedger
+      emptyLedger,
+      FIXED_NOW
     );
     expect(badSender.action).toBe("reject");
   });
@@ -244,34 +249,45 @@ describe("Studio autonomous sync protocol safeguards", () => {
         scope: "read-only coordination handshake",
         blocker: null,
       },
-      emptyLedger
+      emptyLedger,
+      FIXED_NOW
     );
     expect(acked.action).toBe("skip_already_acknowledged");
 
-    const ledgerAcked = evaluateHandoffTask(validHandoff, null, {
-      schemaVersion: "1.0.0",
-      entries: {
-        "TG-SYNC-002": {
-          taskId: "TG-SYNC-002",
-          attempts: 1,
-          lastStatus: "acknowledged",
-          lastUpdatedUtc: "2026-12-05T13:00:00Z",
+    const ledgerAcked = evaluateHandoffTask(
+      validHandoff,
+      null,
+      {
+        schemaVersion: "1.0.0",
+        entries: {
+          "TG-SYNC-002": {
+            taskId: "TG-SYNC-002",
+            attempts: 1,
+            lastStatus: "acknowledged",
+            lastUpdatedUtc: "2026-12-05T13:00:00Z",
+          },
         },
       },
-    });
+      FIXED_NOW
+    );
     expect(ledgerAcked.action).toBe("skip_already_acknowledged");
 
-    const exhausted = evaluateHandoffTask(validHandoff, null, {
-      schemaVersion: "1.0.0",
-      entries: {
-        "TG-SYNC-002": {
-          taskId: "TG-SYNC-002",
-          attempts: 2,
-          lastStatus: "failed",
-          lastUpdatedUtc: "2026-12-05T13:00:00Z",
+    const exhausted = evaluateHandoffTask(
+      validHandoff,
+      null,
+      {
+        schemaVersion: "1.0.0",
+        entries: {
+          "TG-SYNC-002": {
+            taskId: "TG-SYNC-002",
+            attempts: 2,
+            lastStatus: "failed",
+            lastUpdatedUtc: "2026-12-05T13:00:00Z",
+          },
         },
       },
-    });
+      FIXED_NOW
+    );
     expect(exhausted.action).toBe("reject");
     if (exhausted.action === "reject") {
       expect(exhausted.reason).toContain("retry_budget_exhausted");
