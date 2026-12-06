@@ -34,7 +34,7 @@ describe("Content repository & factual accuracy", () => {
     expect(tg?.competition?.track).toBe("AI Agents");
     expect(tg?.links.liveApp).toBe("https://treasury-guard-seven.vercel.app/");
     expect(tg?.links.github).toBe("https://github.com/thebvilder/treasury-guard");
-    expect(tg?.links.demoVideo).toBe("https://youtu.be/lFfrLugjUB8");
+    expect(tg?.links.demoVideo).toBe("https://youtu.be/6OdWlZjrTeI");
     expect(tg?.screenshots).toHaveLength(3);
 
     for (const shot of tg?.screenshots ?? []) {

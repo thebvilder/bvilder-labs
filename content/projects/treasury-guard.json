@@ -20,9 +20,9 @@
   "links": {
     "liveApp": "https://treasury-guard-seven.vercel.app/",
     "github": "https://github.com/thebvilder/treasury-guard",
-    "demoVideo": "https://youtu.be/lFfrLugjUB8",
-    "youtubeEmbedId": "lFfrLugjUB8",
-    "announcement": "https://x.com/notabeinstein/status/2128573613330559140",
+    "demoVideo": "https://youtu.be/6OdWlZjrTeI",
+    "youtubeEmbedId": "6OdWlZjrTeI",
+    "announcement": "https://x.com/thebvilderlabs/status/2128573613330559140",
     "verificationDoc": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
   },
   "problem": "Businesses and small teams holding operating reserves on Solana often look funded on a standard balance screen while remaining exposed to price drops, token concentration, stale valuations, or proposed expenses before payroll is due. Standard wallet dashboards display token totals, but they rarely translate those balances into a clear, policy-backed early warning against upcoming obligations.",
@@ -131,8 +131,8 @@
   "outcomesAndMetrics": [
     {
       "label": "Automated Verification",
-      "value": "48 / 48",
-      "note": "Local automated tests passing on latest source (expanded from 28/28 initial release)."
+      "value": "93 / 93",
+      "note": "Automated tests passing on main (52 baseline + 26 adversarial QA + 15 isolated fixture tests; CI green)."
     },
     {
       "label": "Custody Surface",
@@ -173,7 +173,7 @@
     "items": [
       {
         "boundary": "Automated Test Suite",
-        "evidence": "28/28 tests passed at initial release; expanded to 48/48 passing local automated tests across risk, reserves, assistant, budget, CoinGecko, Solana, and hosted route modules.",
+        "evidence": "Expanded from 28/28 initial release to 93/93 passing automated tests on main (52 baseline + 26 adversarial financial/reliability regressions + 15 isolated synthetic fixture tests; GitHub Actions CI green).",
         "status": "verified",
         "evidenceUrl": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
       },
@@ -196,10 +196,10 @@
         "evidenceUrl": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
       },
       {
-        "boundary": "Neon Persistence & GitHub Actions Scheduler",
-        "evidence": "Manual Run #1 persisted a synthetic scan and AI-prioritized alert to Neon; clock-triggered Runs #3 and #4 completed the scheduled HTTP request (active-wallet processing counts in scheduled runs were not separately audited after disabling the synthetic test monitor).",
-        "status": "partial",
-        "evidenceUrl": "https://github.com/thebvilder/treasury-guard/actions/runs/47015242501"
+        "boundary": "Neon Persistence & Isolated Due-Wallet Monitoring",
+        "evidence": "Earlier GitHub Actions Runs #1, #3, and #4 completed cleanly with processed: 0 (no due wallet). Active due-wallet processing (TG-WIN-001-A) was verified live on an isolated Neon branch (tg-synthetic-fixture-iso) with a least-privilege RLS-enforced role proving processed: 1, immediate lock (processed: 0), re-due alert deduplication (events: 0), and complete fixture cleanup (fullyAbsent: true).",
+        "status": "verified",
+        "evidenceUrl": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md"
       },
       {
         "boundary": "Multi-Tenant Isolation & Production Security Review",

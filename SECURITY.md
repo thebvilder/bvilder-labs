@@ -45,4 +45,4 @@ Applied to all routes:
 
 ## 3. Responsible Disclosure
 
-If you discover a security vulnerability in BVILDER LABS infrastructure or public repositories, please report it privately via GitHub Security Advisories on the relevant repository or reach out directly via https://x.com/notabeinstein without posting exploit details publicly.
+If you discover a security vulnerability in BVILDER LABS infrastructure or public repositories, please report it privately via GitHub Security Advisories on the relevant repository or reach out directly via https://x.com/thebvilderlabs without posting exploit details publicly.

@@ -67,8 +67,8 @@
     "links": [
       { "label": "Live App", "url": "https://treasury-guard-seven.vercel.app/" },
       { "label": "GitHub Repository", "url": "https://github.com/thebvilder/treasury-guard" },
-      { "label": "Demo Video", "url": "https://youtu.be/lFfrLugjUB8" },
-      { "label": "Launch Post on X", "url": "https://x.com/notabeinstein/status/2128573613330559140" },
+      { "label": "Demo Video", "url": "https://youtu.be/6OdWlZjrTeI" },
+      { "label": "Launch Post on X", "url": "https://x.com/thebvilderlabs/status/2128573613330559140" },
       { "label": "Verification Evidence", "url": "https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md" }
     ]
   },

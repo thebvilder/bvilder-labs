@@ -7,7 +7,7 @@ This repository contains the production web platform, typed content repository, 
 ## Verified Public Channels
 
 - **GitHub:** https://github.com/thebvilder
-- **X:** https://x.com/notabeinstein
+- **X:** https://x.com/thebvilderlabs
 - **YouTube:** https://www.youtube.com/@thebvilderlabs
 
 ## Featured Shipped Product
@@ -15,7 +15,7 @@ This repository contains the production web platform, typed content repository, 
 - **Treasury Guard** (*Know before payday.* — Shipped hackathon preview, Solana Long Tail Hackathon, AI Agents track, December 3, 2026)
   - Live application: https://treasury-guard-seven.vercel.app/
   - Source repository: https://github.com/thebvilder/treasury-guard
-  - Demo video: https://youtu.be/lFfrLugjUB8
+  - Demo video: https://youtu.be/6OdWlZjrTeI
   - Technical verification: https://github.com/thebvilder/treasury-guard/blob/main/docs/VERIFICATION.md
 
 ## Technical Stack
