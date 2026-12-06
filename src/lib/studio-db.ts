@@ -58,11 +58,12 @@ export class StudioDbError extends Error {
   }
 }
 
+export function computeSerializedSha256(serialized: string): string {
+  return crypto.createHash("sha256").update(serialized).digest("hex");
+}
+
 export function computeContentSha256(payload: unknown): string {
-  return crypto
-    .createHash("sha256")
-    .update(JSON.stringify(payload))
-    .digest("hex");
+  return computeSerializedSha256(JSON.stringify(payload));
 }
 
 function getSqlClient() {
@@ -152,7 +153,7 @@ export async function seedBaselineRecordIfMissing(params: {
   if (!sql) return false;
 
   const serialized = JSON.stringify(params.payload);
-  const sha256 = computeContentSha256(params.payload);
+  const sha256 = computeSerializedSha256(serialized);
 
   const inserted = (await sql`
     WITH ins AS (
@@ -238,7 +239,7 @@ export async function upsertStudioRecordTransactional(params: {
   }
 
   const serialized = JSON.stringify(params.payload);
-  const sha256 = computeContentSha256(params.payload);
+  const sha256 = computeSerializedSha256(serialized);
 
   // If editing a Git baseline item not yet seeded in Neon (expectedVersion === 0),
   // seed v1 idempotently first so revision history captures the original Git baseline cleanly.
@@ -566,7 +567,7 @@ export async function restoreStudioRevisionTransactional(params: {
 
   const { publicationStatus, validated } = params.validatePayload(target.payload);
   const serialized = JSON.stringify(validated);
-  const sha256 = computeContentSha256(validated);
+  const sha256 = computeSerializedSha256(serialized);
   const summary = `Restored ${params.itemId} from revision v${params.targetVersion}`;
 
   const restored = (await sql`

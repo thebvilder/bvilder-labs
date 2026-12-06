@@ -116,12 +116,14 @@ if (exitCode !== 0) {
   process.exit(exitCode);
 }
 
+const contentRevisionWatermark = process.env.CLOUDFLARE_PUBLISH_WATERMARK?.trim() || null;
 const provenance = createArtifactProvenance({
   root,
   outDir,
   target,
   strictPublishedContent,
   wranglerConfig,
+  contentRevisionWatermark,
 });
 writeArtifactProvenance(provenance, provenancePath);
 

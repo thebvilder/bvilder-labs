@@ -4,6 +4,10 @@ import { getStudioStorageStatus, isHostedDeploymentRuntime } from "./auth-config
 import {
   experimentSchema,
   journalEntrySchema,
+  parseExperimentFast,
+  parseJournalEntryFast,
+  parseProjectFast,
+  parseResearchArticleFast,
   projectSchema,
   researchArticleSchema,
   type Experiment,
@@ -74,12 +78,136 @@ export class ContentWritePolicyError extends Error {
   }
 }
 
+/**
+ * Fast plain-JSON cloner for returning mutable per-call copies of cached
+ * immutable `BUNDLED_GIT_BASELINE` records without `structuredClone` overhead.
+ */
+function clonePlainJson<T>(value: T): T {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const len = value.length;
+    const out = new Array(len);
+    for (let i = 0; i < len; i += 1) {
+      out[i] = clonePlainJson(value[i]);
+    }
+    return out as unknown as T;
+  }
+  const src = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(src)) {
+    out[key] = clonePlainJson(src[key]);
+  }
+  return out as T;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      deepFreeze(value[i]);
+    }
+  } else {
+    const rec = value as Record<string, unknown>;
+    for (const key of Object.keys(rec)) {
+      deepFreeze(rec[key]);
+    }
+  }
+  return Object.freeze(value);
+}
+
+/**
+ * Module-scope lazy cache strictly for compile-time immutable `BUNDLED_GIT_BASELINE`
+ * records. NEVER stores any request-scoped or Neon database data across requests.
+ */
+interface BaselineCollectionCache<T> {
+  items: readonly T[];
+  byId: ReadonlyMap<string, T>;
+}
+
+let cachedBaselineProjects: BaselineCollectionCache<Project> | null = null;
+let cachedBaselineResearch: BaselineCollectionCache<ResearchArticle> | null = null;
+let cachedBaselineExperiments: BaselineCollectionCache<Experiment> | null = null;
+let cachedBaselineJournal: BaselineCollectionCache<JournalEntry> | null = null;
+
+function buildBaselineCache<T>(
+  rawItems: readonly unknown[],
+  parser: (input: unknown) => T,
+  getId: (item: T) => string
+): BaselineCollectionCache<T> {
+  const items: T[] = [];
+  const byId = new Map<string, T>();
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const parsed = deepFreeze(parser(rawItems[i]));
+    items.push(parsed);
+    byId.set(getId(parsed), parsed);
+  }
+  return { items: Object.freeze(items), byId };
+}
+
+function compareDescIsoDate(a: string, b: string): number {
+  return a < b ? 1 : a > b ? -1 : 0;
+}
+
+function getBundledProjectsCache(): BaselineCollectionCache<Project> {
+  if (!cachedBaselineProjects) {
+    cachedBaselineProjects = buildBaselineCache(
+      BUNDLED_GIT_BASELINE.projects,
+      parseProjectFast,
+      (item) => item.slug
+    );
+  }
+  return cachedBaselineProjects;
+}
+
+function getBundledResearchCache(): BaselineCollectionCache<ResearchArticle> {
+  if (!cachedBaselineResearch) {
+    cachedBaselineResearch = buildBaselineCache(
+      BUNDLED_GIT_BASELINE.research,
+      parseResearchArticleFast,
+      (item) => item.slug
+    );
+  }
+  return cachedBaselineResearch;
+}
+
+function getBundledExperimentsCache(): BaselineCollectionCache<Experiment> {
+  if (!cachedBaselineExperiments) {
+    cachedBaselineExperiments = buildBaselineCache(
+      BUNDLED_GIT_BASELINE.experiments,
+      parseExperimentFast,
+      (item) => item.slug
+    );
+  }
+  return cachedBaselineExperiments;
+}
+
+function getBundledJournalCache(): BaselineCollectionCache<JournalEntry> {
+  if (!cachedBaselineJournal) {
+    cachedBaselineJournal = buildBaselineCache(
+      BUNDLED_GIT_BASELINE.journal,
+      parseJournalEntryFast,
+      (item) => item.id
+    );
+  }
+  return cachedBaselineJournal;
+}
+
 async function readGitJsonFiles<T>(
   dirName: "projects" | "research" | "experiments",
-  parser: { parse: (input: unknown) => T }
-): Promise<T[]> {
+  parseFast: (input: unknown) => T
+): Promise<{ items: readonly T[]; fromFrozenCache: boolean }> {
   if (isHostedDeploymentRuntime()) {
-    return BUNDLED_GIT_BASELINE[dirName].map((raw) => parser.parse(raw));
+    const items =
+      dirName === "projects"
+        ? getBundledProjectsCache().items
+        : dirName === "research"
+          ? getBundledResearchCache().items
+          : getBundledExperimentsCache().items;
+    return { items: items as unknown as readonly T[], fromFrozenCache: true };
   }
 
   const fullDir = path.join(CONTENT_ROOT, dirName);
@@ -87,28 +215,43 @@ async function readGitJsonFiles<T>(
   try {
     entries = await fs.readdir(fullDir);
   } catch {
-    return BUNDLED_GIT_BASELINE[dirName].map((raw) => parser.parse(raw));
+    const items =
+      dirName === "projects"
+        ? getBundledProjectsCache().items
+        : dirName === "research"
+          ? getBundledResearchCache().items
+          : getBundledExperimentsCache().items;
+    return { items: items as unknown as readonly T[], fromFrozenCache: true };
   }
 
   const jsonFiles = entries.filter((file) => file.endsWith(".json")).sort();
   if (jsonFiles.length === 0) {
-    return BUNDLED_GIT_BASELINE[dirName].map((raw) => parser.parse(raw));
+    const items =
+      dirName === "projects"
+        ? getBundledProjectsCache().items
+        : dirName === "research"
+          ? getBundledResearchCache().items
+          : getBundledExperimentsCache().items;
+    return { items: items as unknown as readonly T[], fromFrozenCache: true };
   }
 
   const items: T[] = [];
 
   for (const file of jsonFiles) {
     const raw = await fs.readFile(path.join(fullDir, file), "utf8");
-    const parsed = parser.parse(JSON.parse(raw));
+    const parsed = parseFast(JSON.parse(raw));
     items.push(parsed);
   }
 
-  return items;
+  return { items, fromFrozenCache: false };
 }
 
-async function readGitJournalEntries(): Promise<JournalEntry[]> {
+async function readGitJournalEntries(): Promise<{
+  items: readonly JournalEntry[];
+  fromFrozenCache: boolean;
+}> {
   if (isHostedDeploymentRuntime()) {
-    return BUNDLED_GIT_BASELINE.journal.map((item) => journalEntrySchema.parse(item));
+    return { items: getBundledJournalCache().items, fromFrozenCache: true };
   }
 
   const filePath = path.join(CONTENT_ROOT, "journal", "entries.json");
@@ -116,12 +259,15 @@ async function readGitJournalEntries(): Promise<JournalEntry[]> {
   try {
     raw = await fs.readFile(filePath, "utf8");
   } catch {
-    return BUNDLED_GIT_BASELINE.journal.map((item) => journalEntrySchema.parse(item));
+    return { items: getBundledJournalCache().items, fromFrozenCache: true };
   }
 
   const parsed = JSON.parse(raw);
-  if (!Array.isArray(parsed)) return [];
-  return parsed.map((item) => journalEntrySchema.parse(item));
+  if (!Array.isArray(parsed)) return { items: [], fromFrozenCache: false };
+  return {
+    items: parsed.map((item) => parseJournalEntryFast(item)),
+    fromFrozenCache: false,
+  };
 }
 
 function parseCollectionItem(
@@ -167,21 +313,24 @@ function parseCollectionItem(
  * leaks into public pages, metadata, or sitemaps.
  */
 function mergeCollectionWithNeon<T>(
-  gitItems: T[],
+  gitSource: { items: readonly T[]; fromFrozenCache: boolean },
   dbRows: StudioDbRow[] | null,
   getId: (item: T) => string,
-  parser: { parse: (input: unknown) => T }
+  parseFast: (input: unknown) => T
 ): { items: T[]; meta: Record<string, StudioRecordMeta> } {
   const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   const merged = new Map<string, T>();
+  const frozenIds = gitSource.fromFrozenCache ? new Set<string>() : null;
   const meta: Record<string, StudioRecordMeta> = {};
+  const hasDatabaseUrl = Boolean(process.env.DATABASE_URL?.trim());
 
-  for (const item of strictAuthoritative ? [] : gitItems) {
+  for (const item of strictAuthoritative ? [] : gitSource.items) {
     const id = getId(item);
     merged.set(id, item);
+    if (frozenIds) frozenIds.add(id);
     meta[id] = {
       version: 0,
-      source: process.env.DATABASE_URL?.trim() ? "git-seed" : "local-repository",
+      source: hasDatabaseUrl ? "git-seed" : "local-repository",
       updatedBy: "git-seed",
       updatedAt: null,
     };
@@ -194,9 +343,10 @@ function mergeCollectionWithNeon<T>(
   if (dbRows) {
     for (const row of dbRows) {
       try {
-        const parsed = parser.parse(row.payload);
+        const parsed = parseFast(row.payload);
         const id = getId(parsed);
         merged.set(id, parsed);
+        if (frozenIds) frozenIds.delete(id);
         meta[id] = {
           version: Number(row.version),
           source: row.source,
@@ -215,7 +365,16 @@ function mergeCollectionWithNeon<T>(
     }
   }
 
-  return { items: Array.from(merged.values()), meta };
+  // Clone ONLY surviving frozen baseline items (zero wasted clones when Neon overrides them)
+  if (!frozenIds || frozenIds.size === 0) {
+    return { items: Array.from(merged.values()), meta };
+  }
+
+  const items: T[] = [];
+  for (const [id, item] of merged.entries()) {
+    items.push(frozenIds.has(id) ? clonePlainJson(item) : item);
+  }
+  return { items, meta };
 }
 
 async function fetchNeonRowsWithFallback(
@@ -247,11 +406,16 @@ async function fetchNeonRowsWithFallback(
   }
 }
 
+const EMPTY_GIT_SOURCE = { items: [] as never[], fromFrozenCache: false } as const;
+
 export async function getAllProjects(options?: {
   includeDrafts?: boolean;
 }): Promise<Project[]> {
+  const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   const [gitItems, { rows }] = await Promise.all([
-    readGitJsonFiles("projects", projectSchema),
+    strictAuthoritative
+      ? Promise.resolve(EMPTY_GIT_SOURCE)
+      : readGitJsonFiles("projects", parseProjectFast),
     fetchNeonRowsWithFallback("projects"),
   ]);
 
@@ -259,7 +423,7 @@ export async function getAllProjects(options?: {
     gitItems,
     rows,
     (item) => item.slug,
-    projectSchema
+    parseProjectFast
   );
 
   const filtered = options?.includeDrafts
@@ -268,7 +432,7 @@ export async function getAllProjects(options?: {
 
   return filtered.sort((a, b) => {
     if (a.featured !== b.featured) return a.featured ? -1 : 1;
-    return b.releaseDate.localeCompare(a.releaseDate);
+    return compareDescIsoDate(a.releaseDate, b.releaseDate);
   });
 }
 
@@ -285,8 +449,11 @@ export async function getProjectBySlug(
 export async function getAllResearch(options?: {
   includeDrafts?: boolean;
 }): Promise<ResearchArticle[]> {
+  const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   const [gitItems, { rows }] = await Promise.all([
-    readGitJsonFiles("research", researchArticleSchema),
+    strictAuthoritative
+      ? Promise.resolve(EMPTY_GIT_SOURCE)
+      : readGitJsonFiles("research", parseResearchArticleFast),
     fetchNeonRowsWithFallback("research"),
   ]);
 
@@ -294,14 +461,14 @@ export async function getAllResearch(options?: {
     gitItems,
     rows,
     (item) => item.slug,
-    researchArticleSchema
+    parseResearchArticleFast
   );
 
   const filtered = options?.includeDrafts
     ? items
     : items.filter((item) => item.publicationStatus === "published");
 
-  return filtered.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  return filtered.sort((a, b) => compareDescIsoDate(a.publishedAt, b.publishedAt));
 }
 
 export async function getResearchBySlug(
@@ -317,8 +484,11 @@ export async function getResearchBySlug(
 export async function getAllExperiments(options?: {
   includeDrafts?: boolean;
 }): Promise<Experiment[]> {
+  const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   const [gitItems, { rows }] = await Promise.all([
-    readGitJsonFiles("experiments", experimentSchema),
+    strictAuthoritative
+      ? Promise.resolve(EMPTY_GIT_SOURCE)
+      : readGitJsonFiles("experiments", parseExperimentFast),
     fetchNeonRowsWithFallback("experiments"),
   ]);
 
@@ -326,21 +496,22 @@ export async function getAllExperiments(options?: {
     gitItems,
     rows,
     (item) => item.slug,
-    experimentSchema
+    parseExperimentFast
   );
 
   const filtered = options?.includeDrafts
     ? items
     : items.filter((item) => item.publicationStatus === "published");
 
-  return filtered.sort((a, b) => b.date.localeCompare(a.date));
+  return filtered.sort((a, b) => compareDescIsoDate(a.date, b.date));
 }
 
 export async function getAllJournalEntries(options?: {
   includeDrafts?: boolean;
 }): Promise<JournalEntry[]> {
+  const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   const [gitItems, { rows }] = await Promise.all([
-    readGitJournalEntries(),
+    strictAuthoritative ? Promise.resolve(EMPTY_GIT_SOURCE) : readGitJournalEntries(),
     fetchNeonRowsWithFallback("journal"),
   ]);
 
@@ -348,14 +519,14 @@ export async function getAllJournalEntries(options?: {
     gitItems,
     rows,
     (item) => item.id,
-    journalEntrySchema
+    parseJournalEntryFast
   );
 
   const filtered = options?.includeDrafts
     ? items
     : items.filter((entry) => entry.publicationStatus === "published");
 
-  return filtered.sort((a, b) => b.date.localeCompare(a.date));
+  return filtered.sort((a, b) => compareDescIsoDate(a.date, b.date));
 }
 
 /**
@@ -364,53 +535,78 @@ export async function getAllJournalEntries(options?: {
  */
 export async function getStudioCollections(): Promise<StudioCollectionsWithMeta> {
   const storage = getStudioStorageStatus();
+  const strictAuthoritative = process.env.STRICT_PUBLISHED_CONTENT === "1";
   const [gitProjects, gitResearch, gitExperiments, gitJournal, dbResult] =
     await Promise.all([
-      readGitJsonFiles("projects", projectSchema),
-      readGitJsonFiles("research", researchArticleSchema),
-      readGitJsonFiles("experiments", experimentSchema),
-      readGitJournalEntries(),
+      strictAuthoritative
+        ? Promise.resolve(EMPTY_GIT_SOURCE)
+        : readGitJsonFiles("projects", parseProjectFast),
+      strictAuthoritative
+        ? Promise.resolve(EMPTY_GIT_SOURCE)
+        : readGitJsonFiles("research", parseResearchArticleFast),
+      strictAuthoritative
+        ? Promise.resolve(EMPTY_GIT_SOURCE)
+        : readGitJsonFiles("experiments", parseExperimentFast),
+      strictAuthoritative ? Promise.resolve(EMPTY_GIT_SOURCE) : readGitJournalEntries(),
       fetchNeonRowsWithFallback(),
     ]);
 
-  const rowsByCollection = (col: ContentCollection): StudioDbRow[] | null =>
-    dbResult.rows ? dbResult.rows.filter((r) => r.collection === col) : null;
+  let projectRows: StudioDbRow[] | null = null;
+  let researchRows: StudioDbRow[] | null = null;
+  let experimentRows: StudioDbRow[] | null = null;
+  let journalRows: StudioDbRow[] | null = null;
+
+  if (dbResult.rows) {
+    projectRows = [];
+    researchRows = [];
+    experimentRows = [];
+    journalRows = [];
+    for (let i = 0; i < dbResult.rows.length; i += 1) {
+      const row = dbResult.rows[i];
+      if (row.collection === "projects") projectRows.push(row);
+      else if (row.collection === "research") researchRows.push(row);
+      else if (row.collection === "experiments") experimentRows.push(row);
+      else if (row.collection === "journal") journalRows.push(row);
+    }
+  }
 
   const projectsMerged = mergeCollectionWithNeon(
     gitProjects,
-    rowsByCollection("projects"),
+    projectRows,
     (p) => p.slug,
-    projectSchema
+    parseProjectFast
   );
   const researchMerged = mergeCollectionWithNeon(
     gitResearch,
-    rowsByCollection("research"),
+    researchRows,
     (r) => r.slug,
-    researchArticleSchema
+    parseResearchArticleFast
   );
   const experimentsMerged = mergeCollectionWithNeon(
     gitExperiments,
-    rowsByCollection("experiments"),
+    experimentRows,
     (e) => e.slug,
-    experimentSchema
+    parseExperimentFast
   );
   const journalMerged = mergeCollectionWithNeon(
     gitJournal,
-    rowsByCollection("journal"),
+    journalRows,
     (j) => j.id,
-    journalEntrySchema
+    parseJournalEntryFast
   );
 
   return {
     projects: projectsMerged.items.sort((a, b) => {
       if (a.featured !== b.featured) return a.featured ? -1 : 1;
-      return b.releaseDate.localeCompare(a.releaseDate);
+      return compareDescIsoDate(a.releaseDate, b.releaseDate);
     }),
     research: researchMerged.items.sort((a, b) =>
-      b.publishedAt.localeCompare(a.publishedAt)
+      compareDescIsoDate(a.publishedAt, b.publishedAt)
     ),
-    experiments: experimentsMerged.items.sort((a, b) => b.date.localeCompare(a.date)),
-    journal: journalMerged.items.sort((a, b) => b.date.localeCompare(a.date)),
+    experiments: experimentsMerged.items.sort((a, b) =>
+      compareDescIsoDate(a.date, b.date)
+    ),
+    journal: journalMerged.items.sort((a, b) => compareDescIsoDate(a.date, b.date)),
     meta: {
       projects: projectsMerged.meta,
       research: researchMerged.meta,
@@ -426,26 +622,32 @@ async function readSingleGitBaseline(
   collection: ContentCollection,
   itemId: string
 ): Promise<{ publicationStatus: "draft" | "published"; payload: unknown } | null> {
-  if (collection === "journal") {
-    const entries = await readGitJournalEntries();
-    const match = entries.find((e) => e.id === itemId);
+  if (isHostedDeploymentRuntime()) {
+    const match =
+      collection === "projects"
+        ? getBundledProjectsCache().byId.get(itemId)
+        : collection === "research"
+          ? getBundledResearchCache().byId.get(itemId)
+          : collection === "experiments"
+            ? getBundledExperimentsCache().byId.get(itemId)
+            : getBundledJournalCache().byId.get(itemId);
     return match
-      ? { publicationStatus: match.publicationStatus, payload: match }
+      ? {
+          publicationStatus: match.publicationStatus,
+          payload: clonePlainJson(match),
+        }
       : null;
   }
 
-  if (isHostedDeploymentRuntime()) {
-    const rawItems = BUNDLED_GIT_BASELINE[collection];
-    for (const raw of rawItems) {
-      const parsed = parseCollectionItem(collection, raw);
-      if (parsed.itemId === itemId) {
-        return {
-          publicationStatus: parsed.publicationStatus,
-          payload: parsed.validated,
-        };
-      }
-    }
-    return null;
+  if (collection === "journal") {
+    const { items: entries, fromFrozenCache } = await readGitJournalEntries();
+    const match = entries.find((e) => e.id === itemId);
+    return match
+      ? {
+          publicationStatus: match.publicationStatus,
+          payload: fromFrozenCache ? clonePlainJson(match) : match,
+        }
+      : null;
   }
 
   const filePath = path.join(CONTENT_ROOT, collection, `${itemId}.json`);
@@ -542,10 +744,10 @@ export async function saveContentItem(
 
   // Local development fallback (no DATABASE_URL configured locally)
   if (collection === "journal") {
-    const existing = await readGitJournalEntries();
+    const { items: existing } = await readGitJournalEntries();
     const next = existing.filter((item) => item.id !== safe);
     next.push(validated as JournalEntry);
-    next.sort((a, b) => b.date.localeCompare(a.date));
+    next.sort((a, b) => compareDescIsoDate(a.date, b.date));
     await writeAtomicFile(
       path.join(CONTENT_ROOT, "journal", "entries.json"),
       `${JSON.stringify(next, null, 2)}\n`
@@ -727,7 +929,7 @@ export async function deleteContentDraft(
 
   // Local dev draft-only deletion
   if (collection === "journal") {
-    const existing = await readGitJournalEntries();
+    const { items: existing } = await readGitJournalEntries();
     const target = existing.find((e) => e.id === safe);
     if (!target) {
       throw new ContentWritePolicyError("Journal entry not found.", 404, "not_found");

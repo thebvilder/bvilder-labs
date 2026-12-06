@@ -23,6 +23,17 @@ export interface WranglerConfig {
   };
 }
 
+export const DEFAULT_PROVENANCE_REL_PATH: string;
+export const DEFAULT_LOCK_REL_PATH: string;
+export const DEFAULT_LOCK_TTL_MS: number;
+
+export interface ParsedWatermark {
+  kind: "int" | "iso";
+  value?: bigint;
+  ms?: number;
+  raw: string;
+}
+
 export interface ArtifactProvenance {
   schemaVersion: number;
   target: "evaluation" | "production";
@@ -33,6 +44,8 @@ export interface ArtifactProvenance {
   routeCount: number;
   fileCount: number;
   manifestSha256: string;
+  contentRevisionWatermark?: string;
+  publishSequence?: number;
 }
 
 export interface VerifyDeployTargetResult {
@@ -65,6 +78,11 @@ export function computeDirectoryManifest(dirPath: string): {
   manifestSha256: string;
   forbiddenFiles: string[];
 };
+export function parseWatermark(raw: string | number): ParsedWatermark;
+export function compareWatermarks(
+  incomingRaw: string | number,
+  currentRaw: string | number
+): -1 | 0 | 1;
 export function createArtifactProvenance(params: {
   root?: string;
   outDir?: string;
@@ -72,6 +90,7 @@ export function createArtifactProvenance(params: {
   strictPublishedContent: boolean;
   wranglerConfig?: WranglerConfig;
   builtAt?: string;
+  contentRevisionWatermark?: string | number | null;
 }): ArtifactProvenance;
 export function writeArtifactProvenance(
   provenance: ArtifactProvenance,

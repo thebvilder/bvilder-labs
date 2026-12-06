@@ -1,0 +1,169 @@
+name: Cloudflare Evaluation Static Republish
+
+on:
+  workflow_dispatch:
+    inputs:
+      watermark:
+        description: "Optional monotonic revision watermark (integer sequence or ISO-8601 UTC timestamp)"
+        required: false
+        default: ""
+      reason:
+        description: "Optional editorial publish reason"
+        required: false
+        default: "manual-eval-republish"
+  repository_dispatch:
+    types:
+      - studio_content_published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-eval-republish
+  cancel-in-progress: false
+
+jobs:
+  republish-evaluation:
+    name: Atomic Static Rebuild & Deploy (Evaluation Target Only)
+    runs-on: ubuntu-latest
+    env:
+      EVAL_WORKER_URL: https://bvilder-labs-static-api.bvilder-labs.workers.dev
+      STATIC_EXPORT_TARGET: evaluation
+      NEXT_PUBLIC_SITE_URL: https://bvilder-labs-static-api.bvilder-labs.workers.dev
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Capture active evaluation Worker version for automatic rollback
+        id: prev_version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          PREV_ID="$(npx --yes wrangler@4 deployments list --env evaluation --json | node -e '
+            const raw = require("node:fs").readFileSync(0, "utf8");
+            try {
+              const parsed = JSON.parse(raw);
+              const list = Array.isArray(parsed) ? parsed : (parsed.deployments || []);
+              const latest = list[list.length - 1] || list[0];
+              const versionId = latest?.versions?.[0]?.version_id || "";
+              if (/^[0-9a-f-]{36}$/i.test(versionId)) process.stdout.write(versionId);
+            } catch {}
+          ')"
+          echo "version_id=${PREV_ID}" >> "${GITHUB_OUTPUT}"
+          echo "Captured previous active evaluation version: ${PREV_ID:-none}"
+
+      - name: Atomic static build and stage (evaluation target)
+        env:
+          DATABASE_URL: ${{ secrets.EVAL_NEON_DATABASE_URL }}
+          CLOUDFLARE_PUBLISH_WATERMARK: ${{ github.event.client_payload.watermark || github.event.inputs.watermark || github.run_number }}
+        run: |
+          set -euo pipefail
+          node scripts/atomic-static-publish.mjs --target=evaluation
+
+      - name: Verify evaluation target-lock and artifact provenance
+        run: node scripts/verify-deploy-target.mjs --target=evaluation
+
+      - name: Enforce client bundle and zero-Zod-leak performance budgets
+        run: npm run check:bundles
+
+      - name: Upload immutable evaluation Worker version (0% traffic)
+        id: upload_eval
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          UPLOAD_OUT="$(npx --yes wrangler@4 versions upload --env evaluation --message "eval-republish-${SHORT_SHA}")"
+          VERSION_ID="$(printf '%s\n' "${UPLOAD_OUT}" | node -e '
+            const text = require("node:fs").readFileSync(0, "utf8");
+            const match = text.match(/Worker Version ID:\s*([0-9a-f-]{36})/i);
+            if (!match) {
+              console.error("Unable to parse Worker Version ID from wrangler versions upload output.");
+              process.exit(1);
+            }
+            process.stdout.write(match[1]);
+          ')"
+          echo "version_id=${VERSION_ID}" >> "${GITHUB_OUTPUT}"
+          echo "Uploaded evaluation Worker version: ${VERSION_ID}"
+
+      - name: Atomically deploy uploaded evaluation version (100% traffic)
+        id: deploy_eval
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NEW_VERSION_ID: ${{ steps.upload_eval.outputs.version_id }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 versions deploy "${NEW_VERSION_ID}@100" --env evaluation --yes
+
+      - name: Verify fail-closed 401 gate and noindex headers on evaluation edge
+        id: verify_live
+        run: |
+          set -euo pipefail
+          node -e '
+            const url = process.env.EVAL_WORKER_URL + "/";
+            (async () => {
+              const res = await fetch(url, { redirect: "manual" });
+              const robots = (res.headers.get("x-robots-tag") || "").toLowerCase();
+              const frame = (res.headers.get("x-frame-options") || "").toUpperCase();
+              const cache = (res.headers.get("cache-control") || "").toLowerCase();
+              if (res.status !== 401) {
+                throw new Error(`Expected fail-closed HTTP 401 on evaluation worker, got ${res.status}`);
+              }
+              if (!robots.includes("noindex") || !robots.includes("nofollow")) {
+                throw new Error(`Expected X-Robots-Tag: noindex, nofollow, got "${robots}"`);
+              }
+              if (frame !== "DENY") {
+                throw new Error(`Expected X-Frame-Options: DENY, got "${frame}"`);
+              }
+              if (!cache.includes("no-store")) {
+                throw new Error(`Expected Cache-Control: no-store, got "${cache}"`);
+              }
+              console.log("Verified fail-closed evaluation edge gate: 401 + X-Robots-Tag: noindex, nofollow");
+            })().catch((err) => {
+              console.error(err.message);
+              process.exit(1);
+            });
+          '
+
+      - name: Automatic rollback to previous evaluation Worker version on verification failure
+        if: failure() && steps.deploy_eval.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREV_VERSION_ID: ${{ steps.prev_version.outputs.version_id }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PREV_VERSION_ID}" ]; then
+            echo "Rolling back evaluation Worker to previous version ${PREV_VERSION_ID}..."
+            npx --yes wrangler@4 versions deploy "${PREV_VERSION_ID}@100" --env evaluation --yes
+          else
+            echo "Rolling back evaluation Worker via wrangler rollback..."
+            npx --yes wrangler@4 rollback --env evaluation --yes
+          fi
+          node -e '
+            const url = process.env.EVAL_WORKER_URL + "/";
+            (async () => {
+              const res = await fetch(url, { redirect: "manual" });
+              const robots = (res.headers.get("x-robots-tag") || "").toLowerCase();
+              if (res.status !== 401 || !robots.includes("noindex") || !robots.includes("nofollow")) {
+                throw new Error(`Post-rollback verification failed: status=${res.status}, x-robots-tag="${robots}"`);
+              }
+              console.log("Post-rollback fail-closed evaluation verification succeeded.");
+            })().catch((err) => {
+              console.error(err.message);
+              process.exit(1);
+            });
+          '

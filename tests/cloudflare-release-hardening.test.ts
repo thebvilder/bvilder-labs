@@ -361,7 +361,19 @@ import {
   getAllJournalEntries,
   getAllProjects,
   getAllResearch,
+  getStudioCollections,
+  saveContentItem,
 } from "@/lib/content";
+import {
+  experimentSchema,
+  journalEntrySchema,
+  parseExperimentFast,
+  parseJournalEntryFast,
+  parseProjectFast,
+  parseResearchArticleFast,
+  projectSchema,
+  researchArticleSchema,
+} from "@/lib/content-schema";
 import worker from "../worker/index";
 
 const ROOT = process.cwd();
@@ -1646,6 +1658,186 @@ describe("Cloudflare P0 release hardening", () => {
       const deleted = (await deleteDraftRes.json()) as { action: string };
       expect(deleted.action).toBe("delete_draft");
       expect(mockContentStore.has("experiments:worker-crud-e2e-test")).toBe(false);
+    });
+  });
+
+  describe("4. Section 3A — Baseline cache isolation, fresh Neon reads & fast validator parity", () => {
+    it("isolates module-scope BUNDLED_GIT_BASELINE cache from caller mutations (top-level & nested)", async () => {
+      process.env.CLOUDFLARE_WORKERS = "1";
+      delete process.env.DATABASE_URL;
+
+      const first = await getStudioCollections();
+      expect(first.projects.length).toBe(3);
+      const originalName = first.projects[0].name;
+      const originalCategoriesCount = first.projects[0].categories.length;
+      const originalGithubLink = first.projects[0].links.github;
+
+      // Mutate returned objects and nested arrays/objects aggressively
+      first.projects[0].name = "MUTATED_BY_CALLER";
+      first.projects[0].categories.push("AI");
+      first.projects[0].links.github = "https://evil.example/mutated";
+      first.journal[0].highlights.push("MUTATED_HIGHLIGHT");
+
+      // Subsequent call must receive untouched immutable baseline values
+      const second = await getStudioCollections();
+      expect(second.projects[0].name).toBe(originalName);
+      expect(second.projects[0].categories).toHaveLength(originalCategoriesCount);
+      expect(second.projects[0].links.github).toBe(originalGithubLink);
+      expect(second.journal[0].highlights).not.toContain("MUTATED_HIGHLIGHT");
+    });
+
+    it("never caches Neon rows across requests and reflects fresh DB updates immediately", async () => {
+      process.env.CLOUDFLARE_WORKERS = "1";
+      process.env.DATABASE_URL =
+        "postgresql://bvilder_app_runtime:redacted@ep-isolated.neon.tech/neondb?sslmode=require";
+      seedCompleteBaselineIntoMockDb();
+
+      const snap1 = await getStudioCollections();
+      const velo1 = snap1.projects.find((p) => p.slug === "velo");
+      expect(velo1?.tagline).toBe("Own the Art. Shape the Culture.");
+      expect(snap1.meta.projects["velo"]?.version).toBe(1);
+
+      // Update Neon row directly -> must be reflected immediately on next read (zero cross-request DB cache)
+      const veloRow = mockContentStore.get("projects:velo")!;
+      mockContentStore.set("projects:velo", {
+        ...veloRow,
+        version: 2,
+        updated_by: "thebvilder",
+        source: "studio",
+        payload: {
+          ...(veloRow.payload as Record<string, unknown>),
+          tagline: "Updated Live Tagline v2",
+        },
+      });
+
+      const snap2 = await getStudioCollections();
+      const velo2 = snap2.projects.find((p) => p.slug === "velo");
+      expect(velo2?.tagline).toBe("Updated Live Tagline v2");
+      expect(snap2.meta.projects["velo"]?.version).toBe(2);
+      expect(snap2.meta.projects["velo"]?.source).toBe("studio");
+    });
+
+    it("skips malformed Neon rows safely in non-strict mode while throwing in STRICT_PUBLISHED_CONTENT=1", async () => {
+      process.env.CLOUDFLARE_WORKERS = "1";
+      process.env.DATABASE_URL =
+        "postgresql://bvilder_app_runtime:redacted@ep-isolated.neon.tech/neondb?sslmode=require";
+      seedCompleteBaselineIntoMockDb();
+
+      // Inject a malformed Neon row into experiments
+      mockContentStore.set("experiments:malformed-row", {
+        collection: "experiments",
+        item_id: "malformed-row",
+        publication_status: "published",
+        version: 1,
+        payload: { slug: "INVALID SLUG!!", title: "x" },
+        content_sha256: "bad-sha",
+        source: "studio",
+        updated_by: "thebvilder",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+
+      // Non-strict mode skips the malformed row and returns the valid 3 baseline experiments
+      delete process.env.STRICT_PUBLISHED_CONTENT;
+      const nonStrict = await getStudioCollections();
+      expect(nonStrict.experiments).toHaveLength(3);
+      expect(nonStrict.experiments.map((e) => e.slug)).not.toContain("INVALID SLUG!!");
+
+      // Strict mode throws a hard error
+      process.env.STRICT_PUBLISHED_CONTENT = "1";
+      await expect(getStudioCollections()).rejects.toThrow(
+        "Invalid authoritative content row; refusing static release"
+      );
+    });
+
+    it("maintains 100% parity between fast validators and Zod schemas on valid records, defaults, and invalid payloads", () => {
+      for (const raw of BUNDLED_GIT_BASELINE.projects) {
+        expect(parseProjectFast(raw)).toEqual(projectSchema.parse(raw));
+      }
+      for (const raw of BUNDLED_GIT_BASELINE.research) {
+        expect(parseResearchArticleFast(raw)).toEqual(researchArticleSchema.parse(raw));
+      }
+      for (const raw of BUNDLED_GIT_BASELINE.experiments) {
+        expect(parseExperimentFast(raw)).toEqual(experimentSchema.parse(raw));
+      }
+      for (const raw of BUNDLED_GIT_BASELINE.journal) {
+        expect(parseJournalEntryFast(raw)).toEqual(journalEntrySchema.parse(raw));
+      }
+
+      // Defaults parity: featured defaults to false on projects, links defaults to [] on journal
+      const projectWithoutFeatured = {
+        ...(BUNDLED_GIT_BASELINE.projects[0] as Record<string, unknown>),
+      };
+      delete projectWithoutFeatured.featured;
+      expect(parseProjectFast(projectWithoutFeatured)).toEqual(
+        projectSchema.parse(projectWithoutFeatured)
+      );
+      expect(parseProjectFast(projectWithoutFeatured).featured).toBe(false);
+
+      const journalWithoutLinks = {
+        ...(BUNDLED_GIT_BASELINE.journal[0] as Record<string, unknown>),
+      };
+      delete journalWithoutLinks.links;
+      expect(parseJournalEntryFast(journalWithoutLinks)).toEqual(
+        journalEntrySchema.parse(journalWithoutLinks)
+      );
+      expect(parseJournalEntryFast(journalWithoutLinks).links).toEqual([]);
+
+      // Invalid payload rejection parity (unsafe URL, path traversal screenshot, bad date)
+      const baseProj = BUNDLED_GIT_BASELINE.projects[0] as Record<string, unknown>;
+      expect(() =>
+        parseProjectFast({
+          ...baseProj,
+          links: { liveApp: "javascript:alert(1)" },
+        })
+      ).toThrow();
+      expect(() =>
+        parseProjectFast({
+          ...baseProj,
+          screenshots: [
+            {
+              id: "bad",
+              src: "/images/../secret.png",
+              alt: "Traversal test alt text",
+              stageLabel: "Test",
+              caption: "Caption long enough for validation.",
+              dataMode: "simulated-demo",
+              width: 100,
+              height: 100,
+            },
+          ],
+        })
+      ).toThrow();
+      expect(() =>
+        parseJournalEntryFast({
+          ...(BUNDLED_GIT_BASELINE.journal[0] as Record<string, unknown>),
+          date: "not-a-date",
+        })
+      ).toThrow();
+    });
+
+    it("seeds Git baseline item via O(1) cached lookup on expectedVersion=0 write", async () => {
+      process.env.CLOUDFLARE_WORKERS = "1";
+      process.env.DATABASE_URL =
+        "postgresql://bvilder_app_runtime:redacted@ep-isolated.neon.tech/neondb?sslmode=require";
+
+      const veloBaseline = BUNDLED_GIT_BASELINE.projects.find(
+        (p) => (p as Record<string, unknown>).slug === "velo"
+      ) as Record<string, unknown>;
+
+      const res = await saveContentItem(
+        "projects",
+        { ...veloBaseline, tagline: "Seeded & Updated via O(1) Cache" },
+        "thebvilder",
+        { expectedVersion: 0 }
+      );
+
+      expect(res.savedTo).toBe("neon-postgresql");
+      expect(res.itemId).toBe("velo");
+      expect(res.version).toBe(2); // v1 git-seed + v2 studio update
+      expect(mockRevisionsStore.some((r) => r.item_id === "velo" && r.action === "seed")).toBe(
+        true
+      );
     });
   });
 });

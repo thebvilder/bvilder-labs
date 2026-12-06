@@ -9,8 +9,74 @@ export const DEFAULT_PROVENANCE_REL_PATH = path.join(
   ".cloudflare-build",
   "provenance.json"
 );
+export const DEFAULT_LOCK_REL_PATH = path.join(".cloudflare-build", "publish.lock");
+export const DEFAULT_LOCK_TTL_MS = 15 * 60 * 1000;
 export const MAX_NON_WEBGL_CHUNK_KB = 260;
 export const MAX_LAZY_WEBGL_CHUNK_KB = 580;
+
+const INT_WATERMARK_RE = /^\d+$/;
+const ISO_WATERMARK_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Parses a monotonic content revision watermark (either a non-negative integer
+ * sequence or an ISO-8601 UTC/offset timestamp).
+ */
+export function parseWatermark(raw) {
+  if (raw === null || raw === undefined) {
+    throw new Error("Watermark value is required.");
+  }
+  const str = typeof raw === "number" ? String(raw) : String(raw).trim();
+  if (!str) {
+    throw new Error("Watermark value cannot be empty.");
+  }
+  if (INT_WATERMARK_RE.test(str)) {
+    return {
+      kind: "int",
+      value: BigInt(str),
+      raw: str,
+    };
+  }
+  if (ISO_WATERMARK_RE.test(str)) {
+    const ms = Date.parse(str);
+    if (!Number.isNaN(ms)) {
+      return {
+        kind: "iso",
+        ms,
+        raw: str,
+      };
+    }
+  }
+  throw new Error(
+    `Invalid watermark '${str}'. Expected a non-negative integer sequence or ISO-8601 timestamp (e.g. 42 or 2026-12-06T12:00:00.000Z).`
+  );
+}
+
+/**
+ * Compares two monotonic watermarks.
+ * Returns -1 if incoming < current (stale), 0 if equal (idempotent), 1 if incoming > current.
+ * Fails closed if watermark formats are incompatible.
+ */
+export function compareWatermarks(incomingRaw, currentRaw) {
+  const incoming = parseWatermark(incomingRaw);
+  const current = parseWatermark(currentRaw);
+
+  if (incoming.kind !== current.kind) {
+    throw new Error(
+      `Incompatible watermark formats: cannot compare incoming ${incoming.kind} ('${incoming.raw}') against live ${current.kind} ('${current.raw}').`
+    );
+  }
+
+  if (incoming.kind === "int") {
+    if (incoming.value < current.value) return -1;
+    if (incoming.value > current.value) return 1;
+    return 0;
+  }
+
+  if (incoming.ms < current.ms) return -1;
+  if (incoming.ms > current.ms) return 1;
+  return 0;
+}
 
 const FORBIDDEN_EXPORT_BASENAMES = new Set(["provenance.json"]);
 
@@ -247,6 +313,7 @@ export function createArtifactProvenance({
   strictPublishedContent,
   wranglerConfig = loadWranglerConfig(root),
   builtAt = new Date().toISOString(),
+  contentRevisionWatermark = null,
 }) {
   if (!VALID_TARGETS.includes(target)) {
     throw new Error(`Invalid STATIC_EXPORT_TARGET '${target}'`);
@@ -254,6 +321,15 @@ export function createArtifactProvenance({
   const configCheck = validateWranglerConfig(wranglerConfig);
   if (!configCheck.ok) {
     throw new Error(`Invalid wrangler.jsonc: ${configCheck.errors.join("; ")}`);
+  }
+
+  let parsedWatermark = null;
+  if (
+    contentRevisionWatermark !== null &&
+    contentRevisionWatermark !== undefined &&
+    String(contentRevisionWatermark).trim() !== ""
+  ) {
+    parsedWatermark = parseWatermark(contentRevisionWatermark);
   }
 
   const workerName = getExpectedWorkerName(wranglerConfig, target);
@@ -268,7 +344,7 @@ export function createArtifactProvenance({
     throw new Error(`Static export directory is empty: ${outDir}`);
   }
 
-  return {
+  const provenance = {
     schemaVersion: PROVENANCE_SCHEMA_VERSION,
     target,
     strictPublishedContent: Boolean(strictPublishedContent),
@@ -279,6 +355,18 @@ export function createArtifactProvenance({
     fileCount: manifest.fileCount,
     manifestSha256: manifest.manifestSha256,
   };
+
+  if (parsedWatermark) {
+    provenance.contentRevisionWatermark = parsedWatermark.raw;
+    if (
+      parsedWatermark.kind === "int" &&
+      parsedWatermark.value <= BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
+      provenance.publishSequence = Number(parsedWatermark.value);
+    }
+  }
+
+  return provenance;
 }
 
 export function writeArtifactProvenance(provenance, provenancePath) {
@@ -369,6 +457,19 @@ export function verifyDeployTarget({
     !/^[a-f0-9]{64}$/.test(provenance.manifestSha256)
   ) {
     errors.push("Provenance manifestSha256 is missing or invalid.");
+  }
+
+  if (
+    provenance?.contentRevisionWatermark !== undefined &&
+    provenance?.contentRevisionWatermark !== null
+  ) {
+    try {
+      parseWatermark(provenance.contentRevisionWatermark);
+    } catch (err) {
+      errors.push(
+        `Invalid provenance contentRevisionWatermark: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
   }
 
   if (!fs.existsSync(outDir) || !fs.statSync(outDir).isDirectory()) {
