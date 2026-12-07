@@ -4,9 +4,9 @@ import { ContactForm } from "@/components/contact-form";
 import { SITE_CONFIG } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Contact",
+  title: "Consultations & Contact",
   description:
-    "Contact BVILDER LABS for product collaborations, research inquiries, technical pilots, and business discussions.",
+    "Reach out to BVILDER LABS to request a private consultation, discuss financial or compliance systems, or explore a technical partnership.",
   alternates: { canonical: "/contact" },
 };
 
@@ -15,14 +15,15 @@ export default function ContactPage() {
     <div className="mx-auto max-w-6xl px-6 py-16 md:py-24">
       <header className="max-w-3xl border-b border-[var(--color-rule)] pb-10">
         <p className="font-mono text-xs tracking-[0.2em] text-[var(--color-brass)] uppercase">
-          Direct Inquiry
+          Private Consultations &amp; Direct Inquiry
         </p>
         <h1 className="font-editorial mt-4 text-4xl font-normal tracking-tight text-[var(--color-ivory)] sm:text-6xl">
-          Contact
+          Request a Consultation
         </h1>
         <p className="mt-4 text-base leading-relaxed text-[var(--color-ivory-muted)]">
-          For product collaborations, Solana treasury pilot interest, technical research
-          discussions, or business inquiries.
+          All consultations, product demonstrations, and commercial engagements begin with
+          a direct conversation. Share a brief overview of your goals and our team will
+          follow up privately.
         </p>
       </header>
 
@@ -34,14 +35,14 @@ export default function ContactPage() {
         <aside className="space-y-8 lg:col-span-4">
           <div className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-6">
             <h2 className="font-mono text-[11px] tracking-[0.18em] text-[var(--color-brass)] uppercase">
-              Collaboration Scope
+              Consultation Areas
             </h2>
             <ul className="mt-4 space-y-3 text-sm text-[var(--color-ivory-muted)]">
-              <li>— Airlock $500 Email Fraud Readiness Reviews</li>
-              <li>— Consented read-only pilots for Treasury Guard</li>
-              <li>— Independent product architecture &amp; applied AI systems</li>
-              <li>— Technical product films &amp; creative motion direction</li>
-              <li>— Business &amp; ecosystem partnership discussions</li>
+              <li>— Financial, treasury &amp; compliance workflow systems</li>
+              <li>— Operational security &amp; payment-control advisory</li>
+              <li>— Applied AI systems &amp; production software builds</li>
+              <li>— Technical product films &amp; creative direction</li>
+              <li>— Enterprise &amp; ecosystem partnerships</li>
             </ul>
           </div>
 
@@ -65,15 +66,6 @@ export default function ContactPage() {
                   className="inline-flex items-center gap-1.5 text-[var(--color-ivory)] transition-colors hover:text-[var(--color-brass)]"
                 >
                   <span>{SITE_CONFIG.email.contact}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href={`mailto:${SITE_CONFIG.email.security}`}
-                  className="inline-flex items-center gap-1.5 text-[var(--color-brass)] transition-colors hover:text-[var(--color-ivory)]"
-                >
-                  <span>{SITE_CONFIG.email.security} (Security Reviews)</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </li>

@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
-import { SITE_CONFIG } from "@/lib/site";
+import { ArrowDown, ArrowRight } from "lucide-react";
 
 export function StudioHero() {
   return (
@@ -37,9 +36,9 @@ export function StudioHero() {
           </h1>
 
           <p className="hero-rise-3 mt-7 max-w-xl text-base leading-[1.7] text-[var(--color-ivory-muted)] sm:text-lg">
-            BVILDER LABS is an independent technology studio. We build deterministic
-            financial tools, autonomous email-security systems, and technical product
-            films — taking high-stakes ideas from first prototype to live reality.
+            BVILDER LABS is an independent technology company and venture studio. We
+            engineer financial and compliance systems, operational security tools, applied
+            AI software, and technical product films.
           </p>
 
           <div className="hero-rise-4 mt-10 flex flex-wrap items-center gap-4">
@@ -55,7 +54,7 @@ export function StudioHero() {
               href="/services"
               className="studio-tactile inline-flex min-h-[48px] items-center gap-2 border border-[var(--color-rule-strong)] px-5 py-3 font-mono text-[11px] tracking-[0.14em] text-[var(--color-ivory)] uppercase hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
             >
-              <span>Explore Services</span>
+              <span>Capabilities &amp; Services</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -66,7 +65,7 @@ export function StudioHero() {
       <div className="relative z-10 mx-auto w-full max-w-5xl px-6 pb-8">
         <div className="horizon-line h-px w-full bg-[var(--color-rule)]" />
         <div className="mt-4 flex items-center justify-between font-mono text-[10px] tracking-[0.18em] text-[var(--color-ivory-subtle)] uppercase">
-          <span>Fintech · Security · Applied AI · Product Film</span>
+          <span>Finance &amp; Compliance · Security · Applied AI · Product Film</span>
           <a
             href="#selected-work"
             className="studio-tactile hidden items-center gap-1.5 hover:text-[var(--color-ivory)] sm:inline-flex"
@@ -87,35 +86,25 @@ export function StudioWorkIndex() {
       title: "The Glass Between",
       meta: "Editorial Product Film & Fintech Storytelling",
       href: "/projects/the-glass-between",
-      external: false,
     },
     {
       index: "02",
-      title: "Live Enterprise Synthetic Demo Suite",
-      meta: "Financial Compliance · Airlock · Industrial Calibration",
-      href: SITE_CONFIG.demos.syntheticSuite,
-      external: true,
+      title: "Capabilities & Services",
+      meta: "Financial & Compliance Systems · Security · Applied AI · Product Film",
+      href: "/services",
     },
     {
       index: "03",
       title: "Technical Research & Build Journal",
-      meta: "Deterministic Guardrails · Studio Chronology",
+      meta: "Deterministic Guardrails · Architecture Notes & Studio Log",
       href: "/research",
-      external: false,
-    },
-    {
-      index: "04",
-      title: "Services & Airlock Security Practice",
-      meta: "Fixed-Scope Reviews, Engineering Sprints & Product Films",
-      href: "/services",
-      external: false,
     },
   ] as const;
 
   return (
     <div className="mt-20 border-t border-[var(--color-rule)]">
-      {rows.map((row) => {
-        const inner = (
+      {rows.map((row) => (
+        <Link key={row.index} href={row.href} className="studio-tactile block">
           <div className="group flex min-h-[76px] items-center justify-between gap-6 border-b border-[var(--color-rule)] py-6 transition-colors duration-200 hover:border-[var(--color-rule-strong)]">
             <div className="flex items-baseline gap-5 sm:gap-8">
               <span className="font-mono text-[11px] text-[var(--color-ivory-subtle)] tabular-nums-clean transition-colors duration-200 group-hover:text-[var(--color-brass)]">
@@ -131,36 +120,13 @@ export function StudioWorkIndex() {
               </div>
             </div>
 
-            {row.external ? (
-              <ArrowUpRight
-                className="h-4 w-4 shrink-0 text-[var(--color-ivory-subtle)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--color-brass)]"
-                aria-hidden="true"
-              />
-            ) : (
-              <ArrowRight
-                className="h-4 w-4 shrink-0 text-[var(--color-ivory-subtle)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 group-hover:text-[var(--color-brass)]"
-                aria-hidden="true"
-              />
-            )}
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-[var(--color-ivory-subtle)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 group-hover:text-[var(--color-brass)]"
+              aria-hidden="true"
+            />
           </div>
-        );
-
-        return row.external ? (
-          <a
-            key={row.index}
-            href={row.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="studio-tactile block"
-          >
-            {inner}
-          </a>
-        ) : (
-          <Link key={row.index} href={row.href} className="studio-tactile block">
-            {inner}
-          </Link>
-        );
-      })}
+        </Link>
+      ))}
     </div>
   );
 }

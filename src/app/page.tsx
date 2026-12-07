@@ -146,8 +146,8 @@ export default async function HomePage() {
                 The future is built, not predicted.
               </h2>
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#38342E] sm:text-base">
-                Explore our fixed-scope services or start a direct conversation about what
-                you need built.
+                Explore what BVILDER LABS builds or reach out privately to request a
+                consultation with our team.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 md:col-span-5 md:justify-end">
@@ -155,13 +155,13 @@ export default async function HomePage() {
                 href="/services"
                 className="studio-tactile inline-flex min-h-[48px] items-center gap-2 border border-[#0B0C0E]/30 px-5 py-3 text-xs font-medium tracking-[0.14em] text-[#0B0C0E] uppercase hover:border-[#0B0C0E]"
               >
-                <span>View Services</span>
+                <span>Capabilities</span>
               </Link>
               <Link
                 href="/contact"
                 className="studio-tactile inline-flex min-h-[48px] items-center gap-2 bg-[#0B0C0E] px-6 py-3 text-xs font-medium tracking-[0.14em] text-[#F4F1EA] uppercase hover:opacity-90"
               >
-                <span>Start a Conversation</span>
+                <span>Request a Consultation</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>

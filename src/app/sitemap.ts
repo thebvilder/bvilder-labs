@@ -15,7 +15,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "",
     "/projects",
     "/services",
-    "/security-review",
     "/research",
     "/experiments",
     "/journal",

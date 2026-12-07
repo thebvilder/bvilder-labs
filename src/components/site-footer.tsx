@@ -30,14 +30,13 @@ export function SiteFooter() {
             </h2>
             <ul className="mt-4 space-y-2.5 text-sm">
               {[
-                { href: "/projects", label: "Projects" },
+                { href: "/projects", label: "Work" },
                 { href: "/services", label: "Services" },
-                { href: "/security-review", label: "Security Review ($500)" },
                 { href: "/research", label: "Research" },
                 { href: "/experiments", label: "Experiments" },
                 { href: "/journal", label: "Build Journal" },
                 { href: "/about", label: "About" },
-                { href: "/contact", label: "Contact" },
+                { href: "/contact", label: "Consultations & Contact" },
               ].map((link) => (
                 <li key={link.href}>
                   <Link

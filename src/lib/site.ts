@@ -9,10 +9,6 @@ export const SITE_CONFIG = {
   email: {
     general: "hello@bvilderlabs.com",
     contact: "contact@bvilderlabs.com",
-    security: "security@bvilderlabs.com",
-  },
-  demos: {
-    syntheticSuite: "https://bvilder-synthetic-demo.bvilder-labs.workers.dev",
   },
   social: {
     x: "https://x.com/thebvilderlabs",
