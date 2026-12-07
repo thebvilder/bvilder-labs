@@ -2,11 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { Reveal } from "@/components/motion";
-import {
-  StudioHero,
-  StudioPracticeSwitcher,
-  StudioWorkIndex,
-} from "@/components/studio-experience";
+import { StudioHero, StudioWorkIndex } from "@/components/studio-experience";
 import { getAllProjects } from "@/lib/content";
 import { SITE_CONFIG } from "@/lib/site";
 
@@ -22,10 +18,7 @@ export default async function HomePage() {
       {/* ACT 01 — INSTANT 0MS CALM OPENING EXPERIENCE (ZERO WEBGL LAG, ZERO CENTER LIGHT) */}
       <StudioHero />
 
-      {/* ACT 02 — THREE PRACTICES WITH 120FPS SLIDING INDICATOR */}
-      <StudioPracticeSwitcher />
-
-      {/* ACT 03 — CURATED WORK GALLERY */}
+      {/* ACT 02 — CURATED WORK GALLERY */}
       {featuredProject ? (
         <section
           id="selected-work"
@@ -37,7 +30,7 @@ export default async function HomePage() {
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
                   <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
-                    02 / Selected Work
+                    01 / Selected Work
                   </p>
                   <h2
                     id="selected-work-heading"
@@ -102,20 +95,20 @@ export default async function HomePage() {
                 </div>
               </div>
 
-              {/* Clean editorial index of additional active studio work */}
+              {/* Clean editorial index of additional studio work & dedicated services */}
               <StudioWorkIndex />
             </Reveal>
           </div>
         </section>
       ) : null}
 
-      {/* ACT 04 — FOUR QUIET OPERATING PRINCIPLES */}
+      {/* ACT 03 — FOUR QUIET OPERATING PRINCIPLES */}
       <section className="border-b border-[var(--color-rule)] bg-[var(--color-canvas)]">
         <div className="mx-auto max-w-5xl px-6 py-24 md:py-36">
           <Reveal>
             <div className="max-w-2xl">
               <p className="font-mono text-[11px] tracking-[0.2em] text-[var(--color-brass)] uppercase">
-                03 / How We Operate
+                02 / How We Operate
               </p>
               <h2 className="font-editorial mt-3 text-3xl font-normal text-[var(--color-ivory)] sm:text-5xl">
                 Rigorous engineering, honest boundaries.
@@ -141,28 +134,28 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ACT 05 — HIGH-CONTRAST WARM IVORY CLOSING BAND */}
+      {/* ACT 04 — HIGH-CONTRAST WARM IVORY CLOSING BAND */}
       <section className="bg-[var(--color-ivory)] text-[var(--color-canvas)]">
         <div className="mx-auto max-w-5xl px-6 py-24 md:py-28">
           <div className="grid gap-10 md:grid-cols-12 md:items-end">
             <div className="md:col-span-7">
               <p className="font-mono text-[11px] tracking-[0.2em] text-[#5C564D] uppercase">
-                04 / Work With BVILDER LABS
+                03 / Work With BVILDER LABS
               </p>
               <h2 className="font-editorial mt-3 text-3xl font-normal tracking-tight text-[#0B0C0E] sm:text-5xl">
                 The future is built, not predicted.
               </h2>
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#38342E] sm:text-base">
-                Book a fixed-scope Email Fraud Readiness Review, inspect a live
-                demonstration, or talk with us about building your next system.
+                Explore our fixed-scope services or start a direct conversation about what
+                you need built.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 md:col-span-5 md:justify-end">
               <Link
-                href="/security-review"
+                href="/services"
                 className="studio-tactile inline-flex min-h-[48px] items-center gap-2 border border-[#0B0C0E]/30 px-5 py-3 text-xs font-medium tracking-[0.14em] text-[#0B0C0E] uppercase hover:border-[#0B0C0E]"
               >
-                <span>$500 Security Review</span>
+                <span>View Services</span>
               </Link>
               <Link
                 href="/contact"

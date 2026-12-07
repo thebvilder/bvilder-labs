@@ -8,7 +8,7 @@ import { BrandMark } from "./brand-mark";
 
 const NAV_ITEMS = [
   { href: "/projects", label: "Work" },
-  { href: "/security-review", label: "Security Review" },
+  { href: "/services", label: "Services" },
   { href: "/research", label: "Research" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
