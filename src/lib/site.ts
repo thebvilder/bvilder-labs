@@ -6,6 +6,10 @@ export const SITE_CONFIG = {
   description:
     "BVILDER LABS is an independent technology studio building commercially viable products across artificial intelligence, financial technology, cybersecurity, software, applied research, and creative technology. Built to work.",
   defaultUrl: "https://bvilderlabs.com",
+  email: {
+    general: "hello@bvilderlabs.com",
+    contact: "contact@bvilderlabs.com",
+  },
   social: {
     x: "https://x.com/thebvilderlabs",
     xHandle: "@thebvilderlabs",

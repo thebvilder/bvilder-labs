@@ -500,12 +500,14 @@ describe("Cloudflare P0 release hardening", () => {
       expect(config.workers_dev).toBe(false);
       expect(config.preview_urls).toBe(false);
       expect(config.vars?.EVAL_GATE_ENABLED).toBe("false");
-      expect(config.assets?.run_worker_first).toEqual(["/api/*"]);
+      expect(config.vars?.STUDIO_ADMIN_ENABLED).toBe("false");
+      expect(config.assets?.run_worker_first).toEqual(["/api/*", "/studio", "/studio/*"]);
 
       expect(config.env?.evaluation?.name).toBe("bvilder-labs-static-api");
       expect(config.env?.evaluation?.workers_dev).toBe(true);
       expect(config.env?.evaluation?.preview_urls).toBe(false);
       expect(config.env?.evaluation?.vars?.EVAL_GATE_ENABLED).toBe("true");
+      expect(config.env?.evaluation?.vars?.STUDIO_ADMIN_ENABLED).toBe("true");
       expect(config.name).not.toBe(config.env?.evaluation?.name);
     });
 
@@ -1212,6 +1214,45 @@ describe("Cloudflare P0 release hardening", () => {
         evalEnv
       );
       expect(cookieOk.status).toBe(200);
+    });
+
+    it("fails closed with 404 on /studio, /api/auth/*, and /api/studio/* when STUDIO_ADMIN_ENABLED='false' (Option A production)", async () => {
+      const optionAProdEnv = {
+        ...prodEnv,
+        STUDIO_ADMIN_ENABLED: "false",
+      };
+
+      for (const pathName of [
+        "/studio",
+        "/studio/login",
+        "/api/auth/session",
+        "/api/auth/github",
+        "/api/auth/callback",
+        "/api/auth/logout",
+        "/api/studio/content",
+        "/api/studio/revisions",
+      ]) {
+        const res = await worker.fetch(
+          new Request(`https://bvilderlabs.com${pathName}`, {
+            method: pathName.endsWith("/logout") ? "POST" : "GET",
+          }),
+          optionAProdEnv
+        );
+        expect(res.status, `Expected 404 on ${pathName} when STUDIO_ADMIN_ENABLED=false`).toBe(404);
+        expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+        expect(res.headers.get("Cache-Control")).toContain("no-store");
+      }
+
+      // Public static pages and /api/health remain active with zero noindex on public HTML
+      const homeRes = await worker.fetch(new Request("https://bvilderlabs.com/"), optionAProdEnv);
+      expect(homeRes.status).toBe(200);
+      expect(homeRes.headers.get("X-Robots-Tag")).toBeNull();
+
+      const healthRes = await worker.fetch(
+        new Request("https://bvilderlabs.com/api/health"),
+        optionAProdEnv
+      );
+      expect(healthRes.status).toBe(200);
     });
 
     it("enforces fail-closed POST /api/contact (503 without DB, 403 CSRF, 201 with Neon runtime insert)", async () => {

@@ -43,6 +43,7 @@ interface WorkerEnv {
   ASSETS: AssetsBinding;
   EVAL_GATE_ENABLED?: string;
   EVAL_ACCESS_TOKEN?: string;
+  STUDIO_ADMIN_ENABLED?: string;
   CLOUDFLARE_WORKERS?: string;
   DATABASE_URL?: string;
   GITHUB_CLIENT_ID?: string;
@@ -462,9 +463,16 @@ async function handleApi(request: Request): Promise<Response> {
       if (error instanceof ContactStorageUnavailableError) {
         auditLog("contact.storage_unconfigured", { clientKey, code: error.code });
       } else {
+        const pgErr = error as { code?: unknown; sourceError?: { code?: unknown } };
+        const rawCode = pgErr?.code ?? pgErr?.sourceError?.code;
+        const errorCode =
+          typeof rawCode === "string" && /^[0-9A-Z]{5}$/.test(rawCode)
+            ? rawCode
+            : undefined;
         auditLog("contact.storage_error", {
           clientKey,
           errorName: error instanceof Error ? error.name : "UnknownError",
+          ...(errorCode ? { errorCode } : {}),
         });
       }
       return jsonResponse(
@@ -815,6 +823,16 @@ async function handleApi(request: Request): Promise<Response> {
   return jsonResponse({ error: "Not found." }, 404);
 }
 
+function isStudioAdminPath(pathname: string): boolean {
+  return (
+    pathname === "/studio" ||
+    pathname.startsWith("/studio/") ||
+    pathname.startsWith("/api/auth/") ||
+    pathname.startsWith("/api/studio/") ||
+    pathname === "/api/studio"
+  );
+}
+
 const worker = {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const isEval = env.EVAL_GATE_ENABLED === "true";
@@ -822,6 +840,24 @@ const worker = {
     if (blocked) return blocked;
 
     const url = new URL(request.url);
+
+    // Keep unverified Editorial Studio CRUD/OAuth endpoints isolated and fail-closed
+    // when STUDIO_ADMIN_ENABLED is explicitly set to "false" (Option A initial production cutover).
+    if (env.STUDIO_ADMIN_ENABLED === "false" && isStudioAdminPath(url.pathname)) {
+      return withSecurityHeaders(
+        url.pathname.startsWith("/api/")
+          ? jsonResponse({ error: "Not found." }, 404)
+          : new Response("Not Found", {
+              status: 404,
+              headers: {
+                "Content-Type": "text/plain; charset=utf-8",
+                "Cache-Control": "no-store",
+              },
+            }),
+        true
+      );
+    }
+
     if (url.pathname.startsWith("/api/")) {
       const apiResponse = await handleApi(request);
       return withSecurityHeaders(apiResponse, isEval || url.pathname.startsWith("/api/studio"));

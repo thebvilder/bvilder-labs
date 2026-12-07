@@ -46,6 +46,32 @@ export default function ContactPage() {
 
           <div className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-6">
             <h2 className="font-mono text-[11px] tracking-[0.18em] text-[var(--color-brass)] uppercase">
+              Direct Studio Email
+            </h2>
+            <ul className="mt-4 space-y-3 text-sm">
+              <li>
+                <a
+                  href={`mailto:${SITE_CONFIG.email.general}`}
+                  className="inline-flex items-center gap-1.5 text-[var(--color-ivory)] transition-colors hover:text-[var(--color-brass)]"
+                >
+                  <span>{SITE_CONFIG.email.general}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`mailto:${SITE_CONFIG.email.contact}`}
+                  className="inline-flex items-center gap-1.5 text-[var(--color-ivory)] transition-colors hover:text-[var(--color-brass)]"
+                >
+                  <span>{SITE_CONFIG.email.contact}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="border border-[var(--color-rule)] bg-[var(--color-surface)] p-6">
+            <h2 className="font-mono text-[11px] tracking-[0.18em] text-[var(--color-brass)] uppercase">
               Verified Public Channels
             </h2>
             <ul className="mt-4 space-y-3 text-sm">
