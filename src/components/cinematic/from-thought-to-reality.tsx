@@ -170,6 +170,7 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
   const [webglTier, setWebglTier] = useState<QualityTier>("static");
   const [webglMounted, setWebglMounted] = useState(false);
   const [initialWebglProgress, setInitialWebglProgress] = useState(0);
+  const [heroBriefTab, setHeroBriefTab] = useState<"studio" | "proof" | "services">("studio");
 
   const activeChapter =
     NARRATIVE_CHAPTERS[activeChapterIndex] ?? NARRATIVE_CHAPTERS[0];
@@ -513,10 +514,10 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
             </button>
 
             <a
-              href="#studio-work"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.82)] px-3.5 py-1.5 font-mono text-[10px] tracking-[0.14em] text-[var(--color-ivory)] uppercase backdrop-blur-sm transition-colors hover:border-[var(--color-brass)] hover:text-[var(--color-brass)] sm:text-[11px]"
+              href="#what-we-do"
+              className="studio-tactile inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.82)] px-3.5 py-1.5 font-mono text-[10px] tracking-[0.14em] text-[var(--color-ivory)] uppercase backdrop-blur-sm hover:border-[var(--color-brass)] hover:text-[var(--color-brass)] sm:text-[11px]"
             >
-              <span>Skip to Projects</span>
+              <span>What We Do</span>
               <ArrowDown className="h-3 w-3" aria-hidden="true" />
             </a>
           </div>
@@ -525,9 +526,13 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
         {/* MAIN EDITORIAL NARRATIVE OVERLAY */}
         <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end px-6 pb-6 md:justify-center md:pb-0">
           <div className="grid gap-6 lg:grid-cols-12 lg:items-end">
-            <div className="pointer-events-auto max-w-2xl lg:col-span-7">
-              <p className="font-mono text-[11px] tracking-[0.22em] text-[var(--color-brass)] uppercase">
-                BVILDER LABS · From Thought to Reality
+            <div
+              key={activeChapter.id}
+              className="studio-stage-enter pointer-events-auto max-w-2xl lg:col-span-7"
+            >
+              <p className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.22em] text-[var(--color-brass)] uppercase">
+                <span className="studio-diamond" aria-hidden="true" />
+                <span>BVILDER LABS · AI-Native Venture Studio</span>
               </p>
 
               <h1 className="font-editorial mt-3 text-4xl leading-[1.04] font-normal tracking-tight text-[var(--color-ivory)] sm:text-5xl md:text-6xl">
@@ -540,20 +545,27 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
 
               {activeChapter.id === "genesis" ? (
                 <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <Link
-                    href="/projects"
-                    className="inline-flex items-center gap-2 bg-[var(--color-ivory)] px-5 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-canvas)] uppercase transition-opacity hover:opacity-90"
+                  <a
+                    href="#what-we-do"
+                    className="studio-tactile inline-flex items-center gap-2 bg-[var(--color-ivory)] px-5 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-canvas)] uppercase hover:opacity-90"
                   >
-                    <span>Explore Portfolio</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>What BVILDER LABS Builds</span>
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                  <Link
+                    href="/security-review"
+                    className="studio-tactile inline-flex items-center gap-2 border border-[var(--color-brass)]/70 bg-[color:rgba(212,163,106,0.12)] px-4 py-2.5 font-mono text-[11px] tracking-[0.12em] text-[var(--color-ivory)] uppercase backdrop-blur-sm hover:border-[var(--color-brass)] hover:bg-[color:rgba(212,163,106,0.2)]"
+                  >
+                    <span>$500 Security Review</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--color-brass)]" aria-hidden="true" />
                   </Link>
                   <button
                     type="button"
                     onClick={() => handleJumpToChapter(1)}
-                    className="inline-flex items-center gap-2 border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.7)] px-4 py-2.5 font-mono text-[11px] tracking-[0.14em] text-[var(--color-ivory)] uppercase backdrop-blur-sm transition-colors hover:border-[var(--color-brass)]"
+                    className="studio-tactile inline-flex items-center gap-1.5 border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.7)] px-3.5 py-2.5 font-mono text-[11px] tracking-[0.12em] text-[var(--color-ivory-muted)] uppercase backdrop-blur-sm hover:border-[var(--color-ivory)] hover:text-[var(--color-ivory)]"
                   >
-                    <span>Enter Laboratory</span>
-                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Lab Tour</span>
+                    <ArrowDown className="h-3 w-3" aria-hidden="true" />
                   </button>
                 </div>
               ) : null}
@@ -562,14 +574,20 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <Link
                     href="/projects"
-                    className="inline-flex items-center gap-2 bg-[var(--color-ivory)] px-5 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-canvas)] uppercase transition-opacity hover:opacity-90"
+                    className="studio-tactile inline-flex items-center gap-2 bg-[var(--color-ivory)] px-5 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-canvas)] uppercase hover:opacity-90"
                   >
                     <span>Explore Projects</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                   <Link
+                    href="/security-review"
+                    className="studio-tactile inline-flex items-center gap-2 border border-[var(--color-brass)]/70 bg-[color:rgba(11,12,14,0.75)] px-4 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-ivory)] uppercase backdrop-blur-sm hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
+                  >
+                    <span>$500 Security Review</span>
+                  </Link>
+                  <Link
                     href="/contact"
-                    className="inline-flex items-center gap-2 border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.75)] px-5 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-ivory)] uppercase backdrop-blur-sm transition-colors hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
+                    className="studio-tactile inline-flex items-center gap-2 border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.75)] px-5 py-2.5 text-xs font-medium tracking-[0.14em] text-[var(--color-ivory)] uppercase backdrop-blur-sm hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
                   >
                     <span>Contact the Lab</span>
                   </Link>
@@ -578,6 +596,138 @@ export function FromThoughtToReality({ projects }: { projects: Project[] }) {
             </div>
 
             <div className="pointer-events-auto lg:col-span-5">
+              {activeChapter.id === "genesis" || activeChapter.id === "beyond" ? (
+                <div className="studio-frame studio-stage-enter border border-[var(--color-rule-strong)] bg-[color:rgba(8,9,11,0.88)] backdrop-blur-md">
+                  <div className="flex items-center justify-between border-b border-[var(--color-rule)] px-4 py-2.5 font-mono text-[10px] tracking-[0.16em] uppercase">
+                    <span className="inline-flex items-center gap-2 text-[var(--color-ivory)]">
+                      <span className="studio-beacon inline-block h-1.5 w-1.5 rounded-full bg-[var(--color-sage)]" />
+                      <span>STUDIO BRIEFING</span>
+                    </span>
+                    <span className="text-[var(--color-ivory-subtle)]">BUILT TO WORK</span>
+                  </div>
+
+                  <div
+                    role="tablist"
+                    aria-label="BVILDER LABS quick briefing"
+                    className="grid grid-cols-3 border-b border-[var(--color-rule)] font-mono text-[10px] uppercase"
+                  >
+                    {(
+                      [
+                        { id: "studio", label: "What We Are" },
+                        { id: "proof", label: "Live Proof" },
+                        { id: "services", label: "Work With Us" },
+                      ] as const
+                    ).map((tab) => {
+                      const active = heroBriefTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setHeroBriefTab(tab.id)}
+                          className={`studio-tactile border-r border-[var(--color-rule)] px-2.5 py-2 tracking-[0.1em] last:border-r-0 ${
+                            active
+                              ? "bg-[color:rgba(212,163,106,0.14)] text-[var(--color-brass)]"
+                              : "text-[var(--color-ivory-subtle)] hover:text-[var(--color-ivory)]"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div key={heroBriefTab} className="studio-stage-enter p-4 text-xs">
+                    {heroBriefTab === "studio" ? (
+                      <div className="space-y-2.5">
+                        <p className="leading-relaxed text-[var(--color-ivory-muted)]">
+                          We turn expensive operational bottlenecks into{" "}
+                          <span className="text-[var(--color-ivory)]">
+                            owned software, autonomous security tools, and fixed-scope
+                            engineering deliverables
+                          </span>{" "}
+                          across cybersecurity, fintech, AI, and product film.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 border-t border-[var(--color-rule)] pt-2.5 font-mono text-[10px]">
+                          <div>
+                            <span className="text-[var(--color-ivory-subtle)]">MODEL</span>
+                            <p className="mt-0.5 text-[var(--color-ivory)]">
+                              Venture Studio + Practice
+                            </p>
+                          </div>
+                          <div>
+                            <span className="text-[var(--color-ivory-subtle)]">STANDARD</span>
+                            <p className="mt-0.5 text-[var(--color-sage)]">
+                              Evidence Over Claims
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {heroBriefTab === "proof" ? (
+                      <ul className="space-y-2 font-mono text-[11px]">
+                        <li className="flex items-center justify-between gap-2">
+                          <Link
+                            href="/projects/treasury-guard"
+                            className="text-[var(--color-ivory)] hover:text-[var(--color-brass)]"
+                          >
+                            Treasury Guard (Solana)
+                          </Link>
+                          <span className="text-[var(--color-sage)]">93/93 TESTS</span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2">
+                          <Link
+                            href="/security-review"
+                            className="text-[var(--color-ivory)] hover:text-[var(--color-brass)]"
+                          >
+                            Airlock Security Practice
+                          </Link>
+                          <span className="text-[var(--color-brass)]">$500 REVIEW</span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2">
+                          <Link
+                            href="/projects/the-glass-between"
+                            className="text-[var(--color-ivory)] hover:text-[var(--color-brass)]"
+                          >
+                            The Glass Between (Film)
+                          </Link>
+                          <span className="text-[var(--color-ivory-muted)]">DELIVERED</span>
+                        </li>
+                      </ul>
+                    ) : null}
+
+                    {heroBriefTab === "services" ? (
+                      <div className="space-y-2.5">
+                        <p className="leading-relaxed text-[var(--color-ivory-muted)]">
+                          Start with a flat-fee{" "}
+                          <Link
+                            href="/security-review"
+                            className="text-[var(--color-brass)] underline underline-offset-2"
+                          >
+                            $500 Email Fraud Readiness Review
+                          </Link>
+                          , or commission a fixed-scope engineering sprint or 1080p product
+                          film.
+                        </p>
+                        <div className="flex items-center justify-between border-t border-[var(--color-rule)] pt-2.5 font-mono text-[10px]">
+                          <span className="text-[var(--color-ivory-subtle)]">
+                            DIRECT INTAKE
+                          </span>
+                          <Link
+                            href="/contact"
+                            className="inline-flex items-center gap-1 text-[var(--color-ivory)] hover:text-[var(--color-brass)]"
+                          >
+                            <span>CONTACT STUDIO</span>
+                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
               {activeChapter.id === "engineering" ? (
                 <div className="border border-[var(--color-rule-strong)] bg-[color:rgba(11,12,14,0.84)] p-4 backdrop-blur-md sm:p-5">
                   <div className="flex items-center justify-between gap-2 border-b border-[var(--color-rule)] pb-3">

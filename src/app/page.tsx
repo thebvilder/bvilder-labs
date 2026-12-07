@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Film, ShieldCheck } from "lucide-react";
 import { FromThoughtToReality } from "@/components/cinematic/from-thought-to-reality";
 import { Reveal } from "@/components/motion";
 import { StatusBadge } from "@/components/status-badge";
+import { StudioIdentityConsole } from "@/components/studio-identity-console";
 import {
   getAllExperiments,
   getAllJournalEntries,
@@ -32,6 +33,9 @@ export default async function HomePage() {
     <div>
       {/* CINEMATIC 5-CHAPTER INTERACTIVE LABORATORY ("FROM THOUGHT TO REALITY") */}
       <FromThoughtToReality projects={projects} />
+
+      {/* EXPLANATORY STUDIO IDENTITY, SHIP-TO-REVENUE MECHANISM & CAPABILITIES */}
+      <StudioIdentityConsole />
 
       {/* FEATURED SHIPPED PRODUCT & ACTIVE PRODUCTION */}
       {featuredProject ? (
@@ -173,7 +177,7 @@ export default async function HomePage() {
                       <div className="flex items-center justify-between border-t border-[var(--color-rule)] px-4 py-3 text-xs text-[var(--color-ivory-muted)]">
                         <span>
                           Inspect all 3 verified scenario stages, interactive
-                          architecture, and 48/48 test evidence
+                          architecture, and 93/93 automated test evidence
                         </span>
                         <ArrowRight
                           className="h-3.5 w-3.5 shrink-0 text-[var(--color-brass)] transition-transform group-hover:translate-x-1"
@@ -206,8 +210,8 @@ export default async function HomePage() {
                       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--color-ivory-muted)]">
                         {activeProductionProject.summary}
                       </p>
-                      <p className="mt-3 font-mono text-[11px] text-[var(--color-amber)]">
-                        Currently in production — not yet completed or submitted.
+                      <p className="mt-3 font-mono text-[11px] text-[var(--color-brass)]">
+                        {activeProductionProject.statusDetail}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">
@@ -432,8 +436,14 @@ export default async function HomePage() {
             </div>
             <div className="flex flex-wrap gap-3 md:col-span-4 md:justify-end">
               <Link
+                href="/security-review"
+                className="studio-tactile inline-flex items-center gap-2 border border-[#0B0C0E]/30 px-5 py-3.5 text-xs font-medium tracking-[0.14em] text-[#0B0C0E] uppercase hover:border-[#0B0C0E]"
+              >
+                <span>$500 Security Review</span>
+              </Link>
+              <Link
                 href="/contact"
-                className="inline-flex items-center gap-2 bg-[#0B0C0E] px-6 py-3.5 text-xs font-medium tracking-[0.14em] text-[#F4F1EA] uppercase transition-opacity hover:opacity-90"
+                className="studio-tactile inline-flex items-center gap-2 bg-[#0B0C0E] px-6 py-3.5 text-xs font-medium tracking-[0.14em] text-[#F4F1EA] uppercase hover:opacity-90"
               >
                 <span>Start a Conversation</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

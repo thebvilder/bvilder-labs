@@ -31,6 +31,7 @@ export function SiteFooter() {
             <ul className="mt-4 space-y-2.5 text-sm">
               {[
                 { href: "/projects", label: "Projects" },
+                { href: "/security-review", label: "Security Review ($500)" },
                 { href: "/research", label: "Research" },
                 { href: "/experiments", label: "Experiments" },
                 { href: "/journal", label: "Build Journal" },

@@ -24,8 +24,8 @@ export const NARRATIVE_CHAPTERS: readonly NarrativeChapter[] = [
     label: "Genesis",
     headline: "Everything begins with an idea.",
     subline:
-      "A single question isolated from noise—framed with clarity before a single line of code is written.",
-    telemetryTag: "SINGULARITY · SEED STATE",
+      "BVILDER LABS is an AI-native venture studio. We isolate high-stakes operational problems, build deterministic software and autonomous defense systems, and ship them straight to production and revenue.",
+    telemetryTag: "AI-NATIVE VENTURE STUDIO",
     start: 0.0,
     end: 0.2,
     targetProgress: 0.04,
@@ -106,7 +106,7 @@ export const STUDIO_ARCHITECTURE_MODULES: readonly ArchitecturalModuleSpec[] = [
     code: "L02 / DETERMINISTIC CORE",
     title: "Pure Risk, Policy & Validation Engine",
     summary: "Unit-tested calculations, policy thresholds, schema validation, and state transitions.",
-    exampleInStudio: "Treasury Guard 48/48 tested risk core · BVILDER LABS Zod content & CSRF engine",
+    exampleInStudio: "Treasury Guard 93/93 tested risk core · BVILDER LABS Zod content & CSRF engine",
     boundary: "100% reproducible arithmetic · Zero LLM math on financial numbers",
   },
   {

@@ -1,14 +1,18 @@
 export const SITE_CONFIG = {
   name: "BVILDER LABS",
-  positioning: "Independent research and product development.",
+  positioning: "AI-native venture studio. Independent research and product engineering.",
   statement: "Built to work.",
   narrativeTitle: "From Thought to Reality",
   description:
-    "BVILDER LABS is an independent technology studio building commercially viable products across artificial intelligence, financial technology, cybersecurity, software, applied research, and creative technology. Built to work.",
+    "BVILDER LABS is an AI-native venture studio that discovers high-stakes operational problems, builds deterministic software and autonomous defense systems, and ships commercially viable products across finance, cybersecurity, AI, and creative technology. Built to work.",
   defaultUrl: "https://bvilderlabs.com",
   email: {
     general: "hello@bvilderlabs.com",
     contact: "contact@bvilderlabs.com",
+    security: "security@bvilderlabs.com",
+  },
+  demos: {
+    syntheticSuite: "https://bvilder-synthetic-demo.bvilder-labs.workers.dev",
   },
   social: {
     x: "https://x.com/thebvilderlabs",

@@ -37,9 +37,10 @@ export default function ContactPage() {
               Collaboration Scope
             </h2>
             <ul className="mt-4 space-y-3 text-sm text-[var(--color-ivory-muted)]">
+              <li>— Airlock $500 Email Fraud Readiness Reviews</li>
               <li>— Consented read-only pilots for Treasury Guard</li>
               <li>— Independent product architecture &amp; applied AI systems</li>
-              <li>— Technical research exchanges and open-source collaboration</li>
+              <li>— Technical product films &amp; creative motion direction</li>
               <li>— Business &amp; ecosystem partnership discussions</li>
             </ul>
           </div>
@@ -64,6 +65,15 @@ export default function ContactPage() {
                   className="inline-flex items-center gap-1.5 text-[var(--color-ivory)] transition-colors hover:text-[var(--color-brass)]"
                 >
                   <span>{SITE_CONFIG.email.contact}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`mailto:${SITE_CONFIG.email.security}`}
+                  className="inline-flex items-center gap-1.5 text-[var(--color-brass)] transition-colors hover:text-[var(--color-ivory)]"
+                >
+                  <span>{SITE_CONFIG.email.security} (Security Reviews)</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </li>
