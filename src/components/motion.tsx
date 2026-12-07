@@ -2,18 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-/**
- * Lightweight zero-dependency motion provider (preserves layout API without
- * forcing 117KB of Framer Motion into the critical bundle on every route).
- */
 export function MotionProvider({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
 /**
- * GPU-composited scroll reveal using a single IntersectionObserver.
- * - Starts visible (opacity 0.98) so SSR/fast-scrolling never hides content.
- * - Honors prefers-reduced-motion automatically via CSS globals.
+ * Whisper-quiet GPU-composited reveal (120fps mobile safe):
+ * - Single IntersectionObserver, triggered once, zero scroll listeners.
+ * - Minimal 8px travel + crisp ease-out curve (cubic-bezier(0.16, 1, 0.3, 1)).
+ * - Never hides content during fast mobile flicks (starts at 0.96 opacity).
  */
 export function Reveal({
   children,
@@ -46,7 +43,7 @@ export function Reveal({
           observer.disconnect();
         }
       },
-      { threshold: 0.05 }
+      { threshold: 0.04, rootMargin: "0px 0px -24px 0px" }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -58,8 +55,8 @@ export function Reveal({
       style={{
         transitionDelay: delay ? `${Math.round(delay * 1000)}ms` : undefined,
       }}
-      className={`transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-        revealed ? "translate-y-0 opacity-100" : "translate-y-2.5 opacity-[0.98]"
+      className={`transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        revealed ? "translate-y-0 opacity-100" : "translate-y-2 opacity-[0.96]"
       } ${className}`}
     >
       {children}

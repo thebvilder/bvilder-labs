@@ -7,11 +7,9 @@ import { useState } from "react";
 import { BrandMark } from "./brand-mark";
 
 const NAV_ITEMS = [
-  { href: "/projects", label: "Projects" },
+  { href: "/projects", label: "Work" },
   { href: "/security-review", label: "Security Review" },
   { href: "/research", label: "Research" },
-  { href: "/experiments", label: "Experiments" },
-  { href: "/journal", label: "Journal" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ] as const;
@@ -21,15 +19,15 @@ export function SiteHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--color-rule)] bg-[color:rgba(11,12,14,0.92)] backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+    <header className="sticky top-0 z-40 border-b border-[var(--color-rule)] bg-[color:rgba(9,10,12,0.88)] backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
         <Link
           href="/"
-          className="group inline-flex items-center gap-3 text-[var(--color-ivory)] transition-colors hover:text-[var(--color-brass)]"
+          className="studio-tactile group inline-flex items-center gap-2.5 text-[var(--color-ivory)] hover:text-[var(--color-brass)]"
           onClick={() => setMobileOpen(false)}
         >
-          <BrandMark className="h-6 w-6 transition-transform duration-200 group-hover:scale-[1.03]" />
-          <span className="font-mono text-xs font-medium tracking-[0.22em] uppercase">
+          <BrandMark className="h-5 w-5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]" />
+          <span className="font-mono text-[11px] font-medium tracking-[0.22em] uppercase">
             BVILDER LABS
           </span>
         </Link>
@@ -43,7 +41,7 @@ export function SiteHeader() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative py-1 text-sm transition-colors ${
+                className={`studio-tactile relative py-1 text-[13px] ${
                   active
                     ? "text-[var(--color-ivory)]"
                     : "text-[var(--color-ivory-muted)] hover:text-[var(--color-ivory)]"
@@ -63,7 +61,7 @@ export function SiteHeader() {
 
         <button
           type="button"
-          className="inline-flex h-10 w-10 items-center justify-center border border-[var(--color-rule)] text-[var(--color-ivory)] transition-colors hover:border-[var(--color-rule-strong)] md:hidden"
+          className="studio-tactile inline-flex h-11 w-11 items-center justify-center border border-[var(--color-rule)] text-[var(--color-ivory)] hover:border-[var(--color-rule-strong)] md:hidden"
           aria-expanded={mobileOpen}
           aria-controls="mobile-navigation"
           aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -77,7 +75,7 @@ export function SiteHeader() {
         <nav
           id="mobile-navigation"
           aria-label="Mobile navigation"
-          className="border-t border-[var(--color-rule)] bg-[var(--color-surface)] px-6 py-4 md:hidden"
+          className="studio-stage-enter border-t border-[var(--color-rule)] bg-[var(--color-canvas)] px-6 py-4 md:hidden"
         >
           <ul className="flex flex-col divide-y divide-[var(--color-rule)]">
             {NAV_ITEMS.map((item) => {
@@ -89,18 +87,14 @@ export function SiteHeader() {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setMobileOpen(false)}
-                    className={`flex items-center justify-between py-3.5 text-sm ${
+                    className={`studio-tactile flex min-h-[48px] items-center justify-between text-base ${
                       active
-                        ? "font-medium text-[var(--color-brass)]"
+                        ? "text-[var(--color-brass)]"
                         : "text-[var(--color-ivory-muted)] hover:text-[var(--color-ivory)]"
                     }`}
                   >
                     <span>{item.label}</span>
-                    {active ? (
-                      <span className="font-mono text-[10px] tracking-[0.18em] uppercase">
-                        Active
-                      </span>
-                    ) : null}
+                    {active ? <span className="studio-diamond" aria-hidden="true" /> : null}
                   </Link>
                 </li>
               );
