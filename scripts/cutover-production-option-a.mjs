@@ -84,24 +84,33 @@ async function main() {
     env: { ...process.env, DATABASE_URL: ownerUrlRaw },
   });
 
-  // 3. Create/rotate least-privilege bvilder_app_runtime role with fresh 256-bit password
-  console.log("\n[2/6] Provisioning least-privilege bvilder_app_runtime role & verifying 42501 denials...");
-  const runtimePassword = crypto.randomBytes(32).toString("hex");
-  await ownerSql.query(`
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${ROLE_NAME}') THEN
-        CREATE ROLE ${ROLE_NAME}
-          WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
-          PASSWORD '${runtimePassword}';
-      ELSE
-        ALTER ROLE ${ROLE_NAME}
-          WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
-          PASSWORD '${runtimePassword}';
-      END IF;
-    END
-    $$;
-  `);
+  // 3. Provision or use existing Neon-managed least-privilege bvilder_app_runtime role
+  console.log("\n[2/6] Verifying least-privilege bvilder_app_runtime grants & 42501 denials...");
+  const providedRuntimeUrl = (process.env.RUNTIME_DATABASE_URL || "").trim();
+  let runtimeUrlStr = providedRuntimeUrl;
+
+  if (!runtimeUrlStr) {
+    const runtimePassword = crypto.randomBytes(32).toString("hex");
+    await ownerSql.query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${ROLE_NAME}') THEN
+          CREATE ROLE ${ROLE_NAME}
+            WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+            PASSWORD '${runtimePassword}';
+        ELSE
+          ALTER ROLE ${ROLE_NAME}
+            WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+            PASSWORD '${runtimePassword}';
+        END IF;
+      END
+      $$;
+    `);
+    const runtimeUrl = new URL(parsedUrl.toString());
+    runtimeUrl.username = ROLE_NAME;
+    runtimeUrl.password = runtimePassword;
+    runtimeUrlStr = runtimeUrl.toString();
+  }
 
   await ownerSql.query(`
     DO $$
@@ -134,10 +143,6 @@ async function main() {
     await ownerSql.query(stmt);
   }
 
-  const runtimeUrl = new URL(parsedUrl.toString());
-  runtimeUrl.username = ROLE_NAME;
-  runtimeUrl.password = runtimePassword;
-  const runtimeUrlStr = runtimeUrl.toString();
   const runtimeSql = neon(runtimeUrlStr);
 
   const [identity] = await runtimeSql`SELECT current_user AS role_name, current_database() AS db_name`;
@@ -163,7 +168,7 @@ async function main() {
 
   // 4. Authoritative strict production static export + target-lock + bundle budget verification
   console.log("\n[3/6] Building authoritative production static export (STRICT_PUBLISHED_CONTENT=1)...");
-  const watermark = new Date().toISOString();
+  const watermark = String(Date.now());
   const prodBuildEnv = {
     ...process.env,
     STATIC_EXPORT_TARGET: "production",
